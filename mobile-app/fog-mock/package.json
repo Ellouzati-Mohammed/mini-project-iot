@@ -1,0 +1,8 @@
+{
+  "name": "fog-mock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serveur Fog simulé (WebSocket) pour tester l'app mobile sans Wokwi ni Mosquitto",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}
