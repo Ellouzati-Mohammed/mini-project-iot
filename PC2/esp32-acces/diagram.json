@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "author": "binome",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd",
+      "top": -160,
+      "left": 130,
+      "attrs": {
+        "pins": "i2c"
+      }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo",
+      "top": 110,
+      "left": 190,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "rouge",
+      "top": 20,
+      "left": -180,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "res_rouge",
+      "top": 100,
+      "left": -195,
+      "attrs": {
+        "value": "220"
+      },
+      "rotate": 90
+    },
+    {
+      "type": "wokwi-led",
+      "id": "verte",
+      "top": 20,
+      "left": -100,
+      "attrs": {
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "res_verte",
+      "top": 100,
+      "left": -115,
+      "attrs": {
+        "value": "220"
+      },
+      "rotate": 90
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "lcd:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "lcd:VCC",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "lcd:SDA",
+      "esp:21",
+      "green",
+      []
+    ],
+    [
+      "lcd:SCL",
+      "esp:22",
+      "blue",
+      []
+    ],
+    [
+      "servo:GND",
+      "esp:GND.3",
+      "black",
+      []
+    ],
+    [
+      "servo:V+",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "servo:PWM",
+      "esp:18",
+      "orange",
+      []
+    ],
+    [
+      "esp:25",
+      "res_rouge:2",
+      "red",
+      []
+    ],
+    [
+      "res_rouge:1",
+      "rouge:A",
+      "red",
+      []
+    ],
+    [
+      "rouge:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:26",
+      "res_verte:2",
+      "green",
+      []
+    ],
+    [
+      "res_verte:1",
+      "verte:A",
+      "green",
+      []
+    ],
+    [
+      "verte:C",
+      "esp:GND.1",
+      "black",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
