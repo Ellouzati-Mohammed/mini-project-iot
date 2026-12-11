@@ -3,7 +3,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <ESP32Servo.h>
 
-const char* MQTT_HOST = "192.168.1.20";   // <-- mettre l'adresse IP dyal li kayhosti MQTT (Our case PC 1)
+const char* MQTT_HOST = "10.82.160.111";   // <-- mettre l'adresse IP dyal li kayhosti MQTT (Our case PC 1)
 const int SERVO_PIN = 18, LED_ROUGE = 25, LED_VERTE = 26;
 
 WiFiClient net;
@@ -18,8 +18,8 @@ String commande = "";
 
 // Ne pas publier ici : on note seulement, loop() agit ensuite
 void recevoir(String& topic, String& message) {
-  if (topic == "parking/place/1/etat") occupee[0] = (message == "occupee");
-  else if (topic == "parking/place/2/etat") occupee[1] = (message == "occupee");
+  if (topic == "parking/place1") occupee[0] = (message == "occupee");
+  else if (topic == "parking/place2") occupee[1] = (message == "occupee");
   else if (topic == "parking/barriere/commande") commande = message;
   majEcran = true;
 }
@@ -59,8 +59,8 @@ void connecter() {
       if (mqtt.connect("esp32-acces")) {
         Serial.println("MQTT connecte !");
 
-        mqtt.subscribe("parking/place/1/etat", 1);
-        mqtt.subscribe("parking/place/2/etat", 1);
+        mqtt.subscribe("parking/place1", 1);
+        mqtt.subscribe("parking/place2", 1);
         mqtt.subscribe("parking/barriere/commande", 1);
       }
     }
@@ -85,8 +85,8 @@ void loop() {
   if (!mqtt.connected()) connecter();
   String c = commande;
   commande = "";
-  if (c == "OPEN") bouger(true);
-  else if (c == "CLOSE") bouger(false);
+  if (c == "ouvrir") bouger(true);
+  else if (c == "fermer") bouger(false);
   if (ouverte && millis() - ouverteDepuis > 5000) bouger(false);  // fermeture auto
   if (majEcran) { majEcran = false; afficher(); }
   delay(10);
