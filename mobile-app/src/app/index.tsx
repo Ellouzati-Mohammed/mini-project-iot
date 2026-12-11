@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
 import { ActivityFeed } from '../components/ActivityFeed';
+import { ConfirmOpenModal } from '../components/ConfirmOpenModal';
 import { Header } from '../components/Header';
 import { OccupancyBar } from '../components/OccupancyBar';
 import { OpenBarrierButton } from '../components/OpenBarrierButton';
@@ -19,6 +20,14 @@ export default function Index() {
   const { url, status, spots, barrier, global, lastUpdate, events, command, openBarrier, reconnect } =
     useParkingSocket();
   const [query, setQuery] = useState('');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  
+  // Parking complet : on demande confirmation avant d'envoyer la commande.
+  const onOpenPress = () => {
+    if (global === 'Complet') setConfirmOpen(true);
+    else openBarrier();
+  };
 
   const total = spots.length;
   const freeCount = spots.filter((s) => s.state === 'Libre').length;
@@ -113,8 +122,23 @@ export default function Index() {
       </ScrollView>
 
       <View style={[styles.actionsZone, { backgroundColor: t.bg, borderTopColor: t.border }]}>
-        <OpenBarrierButton status={status} barrier={barrier} command={command} onPress={openBarrier} />
+        <OpenBarrierButton
+          status={status}
+          barrier={barrier}
+          command={command}
+          global={global}
+          onPress={onOpenPress}
+        />
       </View>
+
+      <ConfirmOpenModal
+        visible={confirmOpen}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          openBarrier();
+        }}
+      />
     </SafeAreaView>
   );
 }

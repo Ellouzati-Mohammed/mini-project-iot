@@ -1,22 +1,25 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { BarrierState, CommandState, ConnectionStatus } from '../data/parkingData';
+import type { BarrierState, CommandState, ConnectionStatus, GlobalState } from '../data/parkingData';
 import { useTheme } from '../theme';
 
 type Props = {
   status: ConnectionStatus;
   barrier: BarrierState;
   command: CommandState;
+  global: GlobalState; 
   onPress: () => void;
 };
 
 /** Remplace l'ancien bouton de simulation : ouverture manuelle de la barrière à distance. */
-export function OpenBarrierButton({ status, barrier, command, onPress }: Props) {
+export function OpenBarrierButton({ status, barrier, command, global, onPress }: Props) {
   const t = useTheme();
   const offline = status !== 'open';
   const pending = command === 'pending';
   const alreadyOpen = barrier === 'Ouverte';
   const disabled = offline || pending || alreadyOpen;
+  const full = global === 'Complet';
+
 
   const label = offline
     ? 'Hors connexion'
@@ -24,9 +27,11 @@ export function OpenBarrierButton({ status, barrier, command, onPress }: Props) 
       ? 'Ouverture en cours…'
       : alreadyOpen
         ? 'Barrière ouverte'
-        : 'Ouvrir la barrière';
+        : full
+          ? 'Ouvrir quand même'        
+          : 'Ouvrir la barrière';
 
-  const bg = alreadyOpen && !offline ? t.good : disabled ? t.neutral : t.primary;
+  const bg = alreadyOpen && !offline ? t.good : disabled ? t.neutral : full ? t.warn : t.primary;
 
   return (
     <View style={styles.wrap}>
