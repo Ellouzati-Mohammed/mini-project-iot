@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <PubSubClient.h>
 
 const int SEUIL_CM = 100;
 
