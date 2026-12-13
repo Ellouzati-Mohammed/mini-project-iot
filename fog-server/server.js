@@ -24,7 +24,7 @@ initWebSocket(server, (command) => {
   const success = publishBarrierCommand(command);
 
   if (!success) {
-    console.log("Impossible d'envoyer la commande à PC2");
+    console.log("Impossible d'envoyer la commande :", command);
   }
 });
 

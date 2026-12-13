@@ -3,7 +3,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <ESP32Servo.h>
 
-const char* MQTT_HOST = "10.82.160.111";   // <-- mettre l'adresse IP dyal li kayhosti MQTT (Our case PC 1)
+const char* MQTT_HOST = "10.82.160.39";   // <-- mettre l'adresse IP dyal li kayhosti MQTT (Our case PC 1)
 const int SERVO_PIN = 18, LED_ROUGE = 25, LED_VERTE = 26;
 
 WiFiClient net;
