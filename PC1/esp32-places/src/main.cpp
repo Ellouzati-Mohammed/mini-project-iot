@@ -2,14 +2,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <PubSubClient.h>
-
-// Wi-Fi Wokwi
-const char* WIFI_SSID = "Wokwi-GUEST";
-const char* WIFI_PASSWORD = "";
-
-// Broker MQTT sur PC1
-const char* MQTT_SERVER = "10.84.170.39";
-const int MQTT_PORT = 1883;
+#include "secrets.h"
 
 WiFiClient espClient;
 PubSubClient mqtt(espClient);
@@ -69,9 +62,22 @@ void connecterMQTT() {
   String clientId = "ESP32-PC1-" +
                     String((uint32_t)ESP.getEfuseMac(), HEX);
 
-  if (mqtt.connect(clientId.c_str())) {
+  if (mqtt.connect(
+        clientId.c_str(),
+        MQTT_USERNAME,
+        MQTT_PASSWORD,
+        "parking/status/pc1",
+        1,
+        true,
+        "offline")) {
     Serial.println("Connecte !");
-    
+
+    if (mqtt.publish("parking/status/pc1", "online", true)) {
+      Serial.println("MQTT -> parking/status/pc1 : online");
+    } else {
+      Serial.println("Echec publication status PC1");
+    }
+
     // Republier les états après reconnexion
     for (auto& p : places) {
       p.etatPublie = -1;
@@ -120,7 +126,7 @@ void setup() {
     pinMode(p.verte, OUTPUT);
   }
 
-  mqtt.setServer(MQTT_SERVER, MQTT_PORT);
+  mqtt.setServer(MQTT_BROKER_HOST, MQTT_BROKER_PORT);
 
   connecterWiFi();
 }

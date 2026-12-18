@@ -11,9 +11,7 @@ const schema = readFileSync(
 export async function createDatabase({
   env = process.env,
 } = {}) {
-  const database = mysql.createPool({
-    host: env.DB_HOST || "localhost",
-    port: Number(env.DB_PORT || 3306),
+  const connectionOptions = {
     user: env.DB_USER || "root",
     password: env.DB_PASSWORD || "",
     database: env.DB_NAME || "smart_parking",
@@ -21,7 +19,16 @@ export async function createDatabase({
     connectionLimit: 10,
     queueLimit: 0,
     dateStrings: true,
-  });
+  };
+
+  if (env.DB_SOCKET_PATH) {
+    connectionOptions.socketPath = env.DB_SOCKET_PATH;
+  } else {
+    connectionOptions.host = env.DB_HOST || "localhost";
+    connectionOptions.port = Number(env.DB_PORT || 3306);
+  }
+
+  const database = mysql.createPool(connectionOptions);
 
   // Vérifier la connexion
   await database.query("SELECT 1");

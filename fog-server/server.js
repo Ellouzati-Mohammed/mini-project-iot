@@ -32,11 +32,9 @@ mqttService = createMqttService(mqttClient, {
     state,
     debounceMs: Number(process.env.DEBOUNCE_MS ?? 300),
     onAnomaly: (details) => {
-      try {
-        appServices.auditService.log(details);
-      } catch (error) {
+      void appServices.auditService.log(details).catch((error) => {
         console.error("Could not persist parking anomaly:", error);
-      }
+      });
     },
     onUpdate: () => broadcastState(state),
   }),
@@ -58,8 +56,8 @@ server.listen(port, "0.0.0.0", () => {
 function shutdown() {
   mqttService.close();
   webSocketService.close();
-  server.close(() => {
-    database.close();
+  server.close(async () => {
+    await database.end();
     process.exit(0);
   });
 }

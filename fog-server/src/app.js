@@ -15,6 +15,8 @@ import { createParkingRoutes } from "./routes/parkingRoutes.js";
 
 export function createApp({
   database,
+  userRepository: injectedUserRepository,
+  auditRepository: injectedAuditRepository,
   state,
   env = process.env,
   publish,
@@ -24,8 +26,8 @@ export function createApp({
   app.use(cors());
   app.use(express.json({ limit: "10kb" }));
 
-  const userRepository = createUserRepository(database);
-  const auditRepository = createAuditRepository(database);
+  const userRepository = injectedUserRepository ?? createUserRepository(database);
+  const auditRepository = injectedAuditRepository ?? createAuditRepository(database);
 
   const authService = createAuthService(userRepository, {
     secret: env.JWT_SECRET,
@@ -33,6 +35,7 @@ export function createApp({
   });
 
   const auditService = createAuditService(auditRepository);
+  app.locals.auditService = auditService;
 
   const barrierService = createBarrierService({
     state,

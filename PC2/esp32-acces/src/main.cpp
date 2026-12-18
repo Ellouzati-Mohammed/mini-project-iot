@@ -3,12 +3,12 @@
 #include <MQTT.h>
 #include <LiquidCrystal_I2C.h>
 #include <ESP32Servo.h>
+#include "secrets.h"
 
-// Configuration
-const char* MQTT_HOST = "10.84.170.39";
 const int SERVO_PIN = 18;
 const int LED_ROUGE = 25;
 const int LED_VERTE = 26;
+const unsigned long EXCEPTION_OPEN_TIMEOUT_MS = 30000;
 
 WiFiClient net;
 MQTTClient mqtt;
@@ -19,6 +19,8 @@ Servo barriere;
 bool occupee[2] = {false, false};
 bool ouverte = false;
 bool majEcran = true;
+bool ouvertureExceptionnelle = false;
+unsigned long debutOuvertureExceptionnelle = 0;
 
 String commande = "";
 
@@ -124,9 +126,17 @@ void connecter() {
 
       Serial.println("Tentative connexion MQTT...");
 
-      if (mqtt.connect("esp32-acces")) {
+      mqtt.setWill("parking/status/pc2", "offline", true, 1);
+
+      if (mqtt.connect("esp32-acces", MQTT_USERNAME, MQTT_PASSWORD)) {
 
         Serial.println("MQTT connecte !");
+
+        if (mqtt.publish("parking/status/pc2", "online", true, 1)) {
+          Serial.println("MQTT -> parking/status/pc2 : online");
+        } else {
+          Serial.println("Echec publication status PC2");
+        }
 
         mqtt.subscribe("parking/place1", 1);
         mqtt.subscribe("parking/place2", 1);
@@ -155,9 +165,9 @@ void setup() {
   barriere.attach(SERVO_PIN, 500, 2400);
   barriere.write(0);
 
-  WiFi.begin("Wokwi-GUEST", "", 6);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
-  mqtt.begin(MQTT_HOST, 1883, net);
+  mqtt.begin(MQTT_BROKER_HOST, MQTT_BROKER_PORT, net);
   mqtt.onMessage(recevoir);
 }
 
@@ -178,6 +188,7 @@ void loop() {
   commande = "";
 
   if (c == "ouvrir") {
+    ouvertureExceptionnelle = false;
 
     if (!occupee[0] || !occupee[1]) {
       bouger(true);
@@ -188,14 +199,30 @@ void loop() {
     }
 
   }
+  else if (c == "sortie" || c == "urgence") {
+    ouvertureExceptionnelle = true;
+    debutOuvertureExceptionnelle = millis();
+    Serial.println(c == "sortie"
+      ? "Ouverture exceptionnelle : SORTIE"
+      : "Ouverture exceptionnelle : URGENCE");
+    bouger(true);
+  }
   else if (c == "fermer") {
 
+    ouvertureExceptionnelle = false;
     bouger(false);
 
   }
 
-  // Fermeture automatique si les deux places sont occupees
-  if (occupee[0] && occupee[1] && ouverte) {
+  if (
+    ouvertureExceptionnelle &&
+    millis() - debutOuvertureExceptionnelle >= EXCEPTION_OPEN_TIMEOUT_MS
+  ) {
+    Serial.println("Fin du delai d'ouverture exceptionnelle");
+    ouvertureExceptionnelle = false;
+    bouger(false);
+  }
+  else if (!ouvertureExceptionnelle && occupee[0] && occupee[1] && ouverte) {
 
     Serial.println("PARKING COMPLET : FERMETURE AUTOMATIQUE");
 
