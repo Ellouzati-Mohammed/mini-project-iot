@@ -17,7 +17,7 @@ import { useTheme } from '../theme';
 
 export default function Index() {
   const t = useTheme();
-  const { url, status, spots, barrier, global, lastUpdate, events, command, openBarrier, reconnect } =
+  const { url, status, spots, barrier, global, lastUpdate, events, command, openBarrier,closeBarrier, reconnect } =
     useParkingSocket();
   const [query, setQuery] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -128,6 +128,7 @@ export default function Index() {
           command={command}
           global={global}
           onPress={onOpenPress}
+          onClose={closeBarrier}
         />
       </View>
 

@@ -9,29 +9,44 @@ type Props = {
   command: CommandState;
   global: GlobalState; 
   onPress: () => void;
+  onClose: () => void;
 };
 
 /** Remplace l'ancien bouton de simulation : ouverture manuelle de la barrière à distance. */
-export function OpenBarrierButton({ status, barrier, command, global, onPress }: Props) {
+
+export function OpenBarrierButton({
+  status,
+  barrier,
+  command,
+  global,
+  onPress,
+  onClose,
+}: Props) {
   const t = useTheme();
+
   const offline = status !== 'open';
   const pending = command === 'pending';
   const alreadyOpen = barrier === 'Ouverte';
-  const disabled = offline || pending || alreadyOpen;
+  const disabled = offline || pending;
   const full = global === 'Complet';
-
 
   const label = offline
     ? 'Hors connexion'
     : pending
-      ? 'Ouverture en cours…'
+      ? 'Commande en cours…'
       : alreadyOpen
-        ? 'Barrière ouverte'
+        ? 'Fermer la barrière'
         : full
-          ? 'Ouvrir quand même'        
+          ? 'Ouvrir quand même'
           : 'Ouvrir la barrière';
 
-  const bg = alreadyOpen && !offline ? t.good : disabled ? t.neutral : full ? t.warn : t.primary;
+  const bg = alreadyOpen && !offline
+    ? t.warn
+    : disabled
+      ? t.neutral
+      : full
+        ? t.warn
+        : t.primary;
 
   return (
     <View style={styles.wrap}>
@@ -39,16 +54,24 @@ export function OpenBarrierButton({ status, barrier, command, global, onPress }:
         accessibilityRole="button"
         accessibilityState={{ disabled, busy: pending }}
         disabled={disabled}
-        onPress={onPress}
-        style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled && !alreadyOpen ? 0.55 : pressed ? 0.85 : 1 }]}>
+        onPress={alreadyOpen ? onClose : onPress}
+        style={({ pressed }) => [
+          styles.button,
+          {
+            backgroundColor: bg,
+            opacity: disabled ? 0.55 : pressed ? 0.85 : 1,
+          },
+        ]}
+      >
         {pending ? <ActivityIndicator color={t.onPrimary} /> : null}
-        <Text style={[styles.text, { color: t.onPrimary }]}>{label}</Text>
+        <Text style={[styles.text, { color: t.onPrimary }]}>
+          {label}
+        </Text>
       </Pressable>
+
       {command === 'failed' ? (
-        <Text style={[styles.error, { color: t.bad }]} accessibilityLiveRegion="polite">
-          {offline
-            ? 'Commande non envoyée : le serveur est injoignable.'
-            : 'La barrière n’a pas confirmé l’ouverture. Réessayez.'}
+        <Text style={[styles.error, { color: t.bad }]}>
+          Impossible d'envoyer la commande à la barrière. Réessayez.
         </Text>
       ) : null}
     </View>

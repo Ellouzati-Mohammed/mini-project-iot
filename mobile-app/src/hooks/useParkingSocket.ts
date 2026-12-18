@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-
 import { COMMAND_TIMEOUT_MS, FOG_WS_URL, MAX_EVENTS } from '../config';
 import type {
   ActivityEvent,
@@ -46,14 +45,24 @@ function reducer(state: State, action: Action): State {
 
   const { message, at } = action;
   switch (message.type) {
-    case 'snapshot':
-      return {
-        ...state,
-        spots: message.spots,
-        barrier: message.barrier ?? state.barrier,
-        serverGlobal: message.global ?? state.serverGlobal,
-        lastUpdate: at,
-      };
+    case 'snapshot': {
+        const nextBarrier = message.barrier ?? state.barrier;
+
+        return {
+          ...state,
+          spots: message.spots,
+          barrier: nextBarrier,
+          serverGlobal: message.global ?? state.serverGlobal,
+          lastUpdate: at,
+
+          // Arrêter le chargement lorsque le Fog confirme l'état de la barrière
+          command:
+            (nextBarrier === 'Ouverte' || nextBarrier === 'Fermée') &&
+            state.command === 'pending'
+              ? 'idle'
+              : state.command,
+        };
+      }
 
     case 'spot': {
       const { spot } = message;
@@ -80,7 +89,12 @@ function reducer(state: State, action: Action): State {
           message.barrier === 'Ouverte' ? 'good' : 'neutral',
         );
       }
-      if (message.barrier === 'Ouverte' && state.command === 'pending') next.command = 'idle';
+      if (
+        (message.barrier === 'Ouverte' || message.barrier === 'Fermée') &&
+        state.command === 'pending'
+      ) {
+        next.command = 'idle';
+      }
       return next;
     }
 
@@ -207,6 +221,23 @@ ws.onclose = (event) => {
 
   return true;
 }, []);
+const closeBarrier = useCallback(() => {
+  const ws = socketRef.current;
+
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    dispatch({ type: 'command', command: 'failed' });
+    return false;
+  }
+
+  ws.send(JSON.stringify({
+    type: 'barrier_command',
+    action: 'close',
+  }));
+
+  dispatch({ type: 'command', command: 'pending' });
+
+  return true;
+}, []);
 
   const freeCount = state.spots.filter((s) => s.state === 'Libre').length;
   const global: GlobalState =
@@ -222,6 +253,7 @@ ws.onclose = (event) => {
     events: state.events,
     command: state.command,
     openBarrier,
+    closeBarrier,
     reconnect,
   };
 }

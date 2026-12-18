@@ -37,11 +37,11 @@ export function initWebSocket(server, onCommand) {
 
         if (data.type === "barrier_command") {
           const action = data.action ?? data.command;
-          const command = action === "open" || action === "ouvrir"
-            ? "ouvrir"
-            : action === "close" || action === "fermer"
-              ? "fermer"
-              : null;
+         const command = action === "open" || action === "ouvrir"
+          ? "ouvrir"
+          : action === "close" || action === "fermer"
+            ? "fermer"
+            : null;
 
           if (command) onCommand(command);
         }
