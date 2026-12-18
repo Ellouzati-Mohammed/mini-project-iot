@@ -8,7 +8,7 @@ const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASSWORD = "";
 
 // Broker MQTT sur PC1
-const char* MQTT_SERVER = "host.wokwi.internal";
+const char* MQTT_SERVER = "10.84.170.39";
 const int MQTT_PORT = 1883;
 
 WiFiClient espClient;

@@ -152,16 +152,31 @@ export function useParkingSocket() {
 
       // onerror est toujours suivi de onclose : on ne traite la coupure qu'une fois.
       ws.onerror = () => {};
-      ws.onclose = () => {
-        if (socketRef.current !== ws) return; // socket remplacée volontairement
-        socketRef.current = null;
-        setStatus('closed');
-        if (commandRef.current === 'pending') dispatch({ type: 'command', command: 'failed' });
-        if (disposed) return;
-        const delay = Math.min(1000 * 2 ** attempts, 10000); // 1s, 2s, 4s… max 10s
-        attempts += 1;
-        retryTimer = setTimeout(connect, delay);
-      };
+      ws.onerror = (error) => {
+  console.error('[FOG WS] Erreur WebSocket:', error);
+};
+
+ws.onclose = (event) => {
+  console.log('[FOG WS] Connexion fermée:', {
+    code: event.code,
+    reason: event.reason,
+    wasClean: event.wasClean,
+  });
+
+  if (socketRef.current !== ws) return;
+  socketRef.current = null;
+  setStatus('closed');
+
+  if (commandRef.current === 'pending') {
+    dispatch({ type: 'command', command: 'failed' });
+  }
+
+  if (disposed) return;
+
+  const delay = Math.min(1000 * 2 ** attempts, 10000);
+  attempts += 1;
+  retryTimer = setTimeout(connect, delay);
+};
     }
 
     reconnectRef.current = () => {

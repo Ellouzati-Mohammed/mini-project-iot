@@ -3,7 +3,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <ESP32Servo.h>
 
-const char* MQTT_HOST = "10.82.160.39";   // <-- mettre l'adresse IP dyal li kayhosti MQTT (Our case PC 1)
+const char* MQTT_HOST = "10.84.170.39";   // <-- mettre l'adresse IP dyal li kayhosti MQTT (Our case PC 1)
 const int SERVO_PIN = 18, LED_ROUGE = 25, LED_VERTE = 26;
 
 WiFiClient net;
@@ -13,7 +13,6 @@ Servo barriere;
 
 bool occupee[2] = {false, false};
 bool ouverte = false, majEcran = true;
-unsigned long ouverteDepuis = 0;
 String commande = "";
 
 // Ne pas publier ici : on note seulement, loop() agit ensuite
@@ -27,7 +26,6 @@ void recevoir(String& topic, String& message) {
 void bouger(bool ouvrir) {
   ouverte = ouvrir;
   barriere.write(ouvrir ? 90 : 0);
-  ouverteDepuis = millis();
   majEcran = true;
   mqtt.publish("parking/barriere/etat", ouvrir ? "ouvert" : "ferme", true, 1);
 }
@@ -87,7 +85,7 @@ void loop() {
   commande = "";
   if (c == "ouvrir") bouger(true);
   else if (c == "fermer") bouger(false);
-  if (ouverte && millis() - ouverteDepuis > 5000) bouger(false);  // fermeture auto
+ 
   if (majEcran) { majEcran = false; afficher(); }
   delay(10);
 }
