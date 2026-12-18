@@ -104,18 +104,12 @@ export function useParkingSocket() {
   const [status, setStatus] = useState<ConnectionStatus>(FOG_WS_URL ? 'connecting' : 'closed');
 
   const socketRef = useRef<WebSocket | null>(null);
-  const commandTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const commandRef = useRef<CommandState>('idle');
   const reconnectRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    commandRef.current = state.command;
-    // Dès que la commande est confirmée (ou a échoué), le chrono n'a plus lieu d'être.
-    if (state.command !== 'pending' && commandTimer.current) {
-      clearTimeout(commandTimer.current);
-      commandTimer.current = null;
-    }
-  }, [state.command]);
+  commandRef.current = state.command;
+}, [state.command]);
 
   useEffect(() => {
     if (!FOG_WS_URL) return;
@@ -192,7 +186,6 @@ ws.onclose = (event) => {
     return () => {
       disposed = true;
       clearRetry();
-      if (commandTimer.current) clearTimeout(commandTimer.current);
       const ws = socketRef.current;
       socketRef.current = null;
       ws?.close();
@@ -201,20 +194,19 @@ ws.onclose = (event) => {
 
   const reconnect = useCallback(() => reconnectRef.current(), []);
 
-  const openBarrier = useCallback(() => {
-    const ws = socketRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) {
-      dispatch({ type: 'command', command: 'failed' });
-      return false;
-    }
-    ws.send(COMMAND_OPEN_BARRIER);
-    dispatch({ type: 'command', command: 'pending' });
-    if (commandTimer.current) clearTimeout(commandTimer.current);
-    commandTimer.current = setTimeout(() => {
-      if (commandRef.current === 'pending') dispatch({ type: 'command', command: 'failed' });
-    }, COMMAND_TIMEOUT_MS);
-    return true;
-  }, []);
+ const openBarrier = useCallback(() => {
+  const ws = socketRef.current;
+
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    dispatch({ type: 'command', command: 'failed' });
+    return false;
+  }
+
+  ws.send(COMMAND_OPEN_BARRIER);
+  dispatch({ type: 'command', command: 'pending' });
+
+  return true;
+}, []);
 
   const freeCount = state.spots.filter((s) => s.state === 'Libre').length;
   const global: GlobalState =

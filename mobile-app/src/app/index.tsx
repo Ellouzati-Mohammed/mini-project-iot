@@ -45,7 +45,7 @@ export default function Index() {
         <View style={styles.center}>
           <Text style={[styles.centerTitle, { color: t.text }]}>Serveur non configuré</Text>
           <Text style={[styles.centerText, { color: t.textMuted }]}>
-            Définissez EXPO_PUBLIC_FOG_WS_URL (ex. ws://192.168.1.60:3000) dans le fichier .env puis relancez Expo.
+            Définissez EXPO_PUBLIC_FOG_WS_URL (ex. ws://ip:3000) dans le fichier .env puis relancez Expo.
           </Text>
         </View>
       </SafeAreaView>
