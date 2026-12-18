@@ -1,65 +1,158 @@
 import { WebSocketServer } from "ws";
-import { parkingState } from "./parkingState.js";
 
-let wss;
+let webSocketServer;
 
 function snapshotMessage(state) {
   const spots = Object.entries(state.places).map(([name, value]) => ({
     id: name.replace(/^place/i, "P"),
-    etat: value
+    etat: value,
   }));
-  const normalizedStates = Object.values(state.places).map((value) =>
-    String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase()
-  );
-  const allOccupied = normalizedStates.length > 0 && normalizedStates.every((value) =>
-    ["OCCUPEE", "OCCUPE", "OCCUPIED", "BUSY"].includes(value)
-  );
-  const hasFreeSpot = normalizedStates.some((value) => ["LIBRE", "FREE", "AVAILABLE"].includes(value));
+  const values = Object.values(state.places);
+  const hasFreeSpot = values.includes("libre");
 
   return JSON.stringify({
     type: "snapshot",
     spots,
     barrier: state.barriere,
-    global: allOccupied ? "COMPLET" : hasFreeSpot ? "NON_COMPLET" : "INCONNU"
+    global: state.occupied >= state.capacity ? "COMPLET" : hasFreeSpot ? "NON_COMPLET" : "INCONNU",
   });
 }
 
-export function initWebSocket(server, onCommand) {
-  wss = new WebSocketServer({ server });
+function send(socket, value) {
+  if (socket.readyState === 1) socket.send(JSON.stringify(value));
+}
 
-  wss.on("connection", (socket) => {
-    console.log("Application mobile connectée");
-    socket.send(snapshotMessage(parkingState));
+export function createWebSocketService(server, {
+  state,
+  authService,
+  barrierService,
+  auditService,
+  authTimeoutMs = 5000,
+}) {
+  webSocketServer = new WebSocketServer({ server, maxPayload: 4096 });
 
-    socket.on("message", (message) => {
-      try {
-        const data = JSON.parse(message.toString());
-
-        if (data.type === "barrier_command") {
-          const action = data.action ?? data.command;
-         const command = action === "open" || action === "ouvrir"
-          ? "ouvrir"
-          : action === "close" || action === "fermer"
-            ? "fermer"
-            : null;
-
-          if (command) onCommand(command);
-        }
-      } catch (error) {
-        console.error("Message WebSocket invalide");
+  function broadcastAudit(entry) {
+    for (const socket of webSocketServer.clients) {
+      if (socket.readyState === 1 && socket.user?.role === "ADMIN") {
+        send(socket, { type: "audit_event", event: entry });
       }
+    }
+  }
+
+  auditService.setEventHandler(broadcastAudit);
+
+  webSocketServer.on("connection", (socket, request) => {
+    const url = new URL(request.url, "http://localhost");
+    const queryToken = url.searchParams.get("token");
+    let authTimer;
+
+    socket.on("close", () => clearTimeout(authTimer));
+    socket.on("error", (error) => console.error("WebSocket connection error:", error.message));
+
+    function authenticate(token) {
+      try {
+        socket.user = authService.verifyToken(token);
+      } catch {
+        auditService.log({
+          eventType: "TENTATIVE",
+          action: "websocket_authentication",
+          result: "DENIED",
+          reason: "invalid_token",
+          ipAddress: request.socket.remoteAddress ?? null,
+        });
+        send(socket, {
+          type: "error",
+          error: { code: "INVALID_TOKEN", message: "The access token is invalid or expired." },
+        });
+        socket.close(1008, "Authentication required");
+        return false;
+      }
+      clearTimeout(authTimer);
+      socket.send(snapshotMessage(state));
+      auditService.log({
+        actor: socket.user,
+        eventType: "AUTH",
+        action: "websocket_connect",
+        result: "SUCCESS",
+        ipAddress: request.socket.remoteAddress ?? null,
+      });
+      return true;
+    }
+
+    if (queryToken) {
+      if (!authenticate(queryToken)) return;
+    } else {
+      authTimer = setTimeout(() => socket.close(1008, "Authentication required"), authTimeoutMs);
+    }
+
+    socket.on("message", (rawMessage) => {
+      let data;
+      try {
+        data = JSON.parse(rawMessage.toString());
+      } catch {
+        send(socket, {
+          type: "error",
+          error: { code: "BAD_REQUEST", message: "Expected a JSON message." },
+        });
+        return;
+      }
+
+      if (!socket.user) {
+        if (data?.type !== "auth" || typeof data.token !== "string") {
+          auditService.log({
+            eventType: "TENTATIVE",
+            action: "websocket_authentication",
+            result: "DENIED",
+            reason: "auth_message_required",
+            ipAddress: request.socket.remoteAddress ?? null,
+          });
+          socket.close(1008, "Authentication must be the first message");
+          return;
+        }
+        authenticate(data.token);
+        return;
+      }
+
+      if (data?.type !== "barrier_command") return;
+      const action = data.action ?? data.command;
+      const body = {
+        action,
+        motif: data.motif ?? "normal",
+      };
+      void barrierService.handleRequest(socket.user, body, {
+        ipAddress: request.socket.remoteAddress ?? null,
+      }).then((result) => {
+        send(socket, {
+          type: "command_result",
+          status: result.status,
+          reason: result.reason,
+          command: result.command,
+          motif: result.motif,
+        });
+      }).catch((error) => {
+        console.error("WebSocket barrier request failed:", error);
+        send(socket, {
+          type: "error",
+          error: { code: "INTERNAL_ERROR", message: "The barrier request failed." },
+        });
+      });
     });
+
   });
+
+  return {
+    close() {
+      for (const socket of webSocketServer.clients) socket.terminate();
+      webSocketServer.close();
+    },
+  };
 }
 
 export function broadcastState(state) {
-  if (!wss) return;
+  if (!webSocketServer) return;
 
   const message = snapshotMessage(state);
-
-  wss.clients.forEach((client) => {
-    if (client.readyState === 1) {
-      client.send(message);
-    }
-  });
+  for (const socket of webSocketServer.clients) {
+    if (socket.readyState === 1 && socket.user) socket.send(message);
+  }
 }

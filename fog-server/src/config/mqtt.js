@@ -1,15 +1,20 @@
 import mqtt from "mqtt";
 
-const mqttUrl = process.env.MQTT_URL || "mqtt://localhost:1883";
+export function createMqttClient(env = process.env) {
+  const mqttUrl = env.MQTT_URL || "mqtt://localhost:1883";
+  const options = {
+    clientId: env.MQTT_CLIENT_ID || "parking-fog-server",
+    reconnectPeriod: 5000,
+    will: {
+      topic: "parking/status/fog",
+      payload: "offline",
+      qos: 1,
+      retain: true,
+    },
+  };
 
-export const mqttClient = mqtt.connect(mqttUrl, {
-  reconnectPeriod: 5000
-});
+  if (env.MQTT_USERNAME) options.username = env.MQTT_USERNAME;
+  if (env.MQTT_PASSWORD) options.password = env.MQTT_PASSWORD;
 
-mqttClient.on("connect", () => {
-  console.log("Connecté au broker MQTT");
-});
-
-mqttClient.on("error", (error) => {
-  console.error("Erreur MQTT :", error.message);
-});
+  return mqtt.connect(mqttUrl, options);
+}

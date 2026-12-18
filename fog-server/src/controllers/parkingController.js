@@ -1,29 +1,41 @@
-import { parkingState } from "../services/parkingState.js";
-import { publishBarrierCommand } from "../services/mqttService.js";
+export function createParkingController({ state, barrierService }) {
+  return {
+    getParkingState(req, res) {
+      res.json({
+        places: state.places,
+        barriere: state.barriere,
+        status: state.status,
+        places_occupees: state.occupied,
+        capacite_totale: state.capacity,
+      });
+    },
 
-export function getParkingState(req, res) {
-  res.json(parkingState);
-}
+    async controlBarrier(req, res) {
+      const result = await barrierService.handleRequest(req.user, req.body, {
+        ipAddress: req.ip,
+      });
 
-export function controlBarrier(req, res) {
-  const commande = req.body?.commande;
+      if (result.status !== "OK") {
+        const statusCode = result.status === "RATE_LIMITED"
+          ? 429
+          : result.status === "ANOMALIE"
+            ? 400
+            : result.reason === "MQTT broker is unavailable."
+              ? 503
+              : 403;
+        return res.status(statusCode).json({
+          error: {
+            code: result.status,
+            message: result.reason,
+          },
+        });
+      }
 
-  if (!["ouvrir", "fermer"].includes(commande)) {
-    return res.status(400).json({
-      message: "Commande invalide"
-    });
-  }
-
-  const success = publishBarrierCommand(commande);
-
-  if (!success) {
-    return res.status(503).json({
-      message: "Broker MQTT déconnecté"
-    });
-  }
-
-  res.json({
-    message: "Commande envoyée",
-    commande
-  });
+      return res.json({
+        message: "Commande envoyée.",
+        commande: result.command,
+        motif: result.motif,
+      });
+    },
+  };
 }

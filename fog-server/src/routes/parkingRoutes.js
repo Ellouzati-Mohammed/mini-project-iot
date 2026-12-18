@@ -1,12 +1,15 @@
 import express from "express";
-import {
-  controlBarrier,
-  getParkingState
-} from "../controllers/parkingController.js";
+import { createParkingController } from "../controllers/parkingController.js";
+import { createAuthenticate } from "../middleware/authenticate.js";
+import { authorize } from "../middleware/authorize.js";
 
-const router = express.Router();
+export function createParkingRoutes({ state, barrierService, authService }) {
+  const router = express.Router();
+  const controller = createParkingController({ state, barrierService });
+  const authenticate = createAuthenticate(authService);
 
-router.get("/", getParkingState);
-router.post("/barriere", controlBarrier);
+  router.get("/", authenticate, controller.getParkingState);
+  router.post("/barriere", authenticate, authorize("ADMIN"), controller.controlBarrier);
 
-export default router;
+  return router;
+}
