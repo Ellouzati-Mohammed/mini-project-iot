@@ -1,3 +1,4 @@
+
 export function createAuditService(repository) {
   let eventHandler = () => {};
 
@@ -6,7 +7,7 @@ export function createAuditService(repository) {
       eventHandler = handler;
     },
 
-    log({
+    async log({
       actor = null,
       eventType,
       action,
@@ -16,7 +17,7 @@ export function createAuditService(repository) {
       metadata = null,
       ipAddress = null,
     }) {
-      const entry = repository.create({
+      const entry = await repository.create({
         actorId: actor?.id ?? null,
         actorUsername: actor?.username ?? null,
         eventType,
@@ -27,12 +28,13 @@ export function createAuditService(repository) {
         metadata,
         ipAddress,
       });
+
       eventHandler(entry);
       return entry;
     },
 
-    list(query) {
-      return repository.list(query);
+    async list(query) {
+      return await repository.list(query);
     },
   };
 }

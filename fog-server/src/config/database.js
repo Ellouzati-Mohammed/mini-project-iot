@@ -1,55 +1,96 @@
-import Database from "better-sqlite3";
-import bcrypt from "bcryptjs";
-import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const fogServerDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const schema = readFileSync(new URL("../../database/schema.sql", import.meta.url), "utf8");
+import mysql from "mysql2/promise";
+import bcrypt from "bcryptjs";
+import { readFileSync } from "node:fs";
+
+const schema = readFileSync(
+  new URL("../../database/schema.sql", import.meta.url),
+  "utf8"
+);
 
 export async function createDatabase({
-  filename = process.env.DATABASE_PATH ?? "data/parking.db",
   env = process.env,
 } = {}) {
-  const resolvedFilename = filename === ":memory:"
-    ? filename
-    : isAbsolute(filename) ? filename : resolve(fogServerDirectory, filename);
-  if (resolvedFilename !== ":memory:") mkdirSync(dirname(resolvedFilename), { recursive: true });
+  const database = mysql.createPool({
+    host: env.DB_HOST || "localhost",
+    port: Number(env.DB_PORT || 3306),
+    user: env.DB_USER || "root",
+    password: env.DB_PASSWORD || "",
+    database: env.DB_NAME || "smart_parking",
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+    dateStrings: true,
+  });
 
-  const database = new Database(resolvedFilename);
-  database.pragma("foreign_keys = ON");
-  database.exec(schema);
+  // Vérifier la connexion
+  await database.query("SELECT 1");
+
+  // Créer les tables et les index
+  const statements = schema
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+
+  for (const statement of statements) {
+    await database.query(statement);
+  }
+
   await seedUsers(database, env);
+
   return database;
 }
 
 async function seedUsers(database, env) {
-  const count = database.prepare("SELECT COUNT(*) AS count FROM users").get().count;
-  if (count > 0) return;
+  const [rows] = await database.query(
+    "SELECT COUNT(*) AS count FROM users"
+  );
+
+  if (Number(rows[0].count) > 0) return;
 
   const accounts = [
-    { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD, role: "ADMIN" },
-    { username: env.CLIENT_USERNAME, password: env.CLIENT_PASSWORD, role: "CLIENT" },
+    {
+      username: env.ADMIN_USERNAME,
+      password: env.ADMIN_PASSWORD,
+      role: "ADMIN",
+    },
+    {
+      username: env.CLIENT_USERNAME,
+      password: env.CLIENT_PASSWORD,
+      role: "CLIENT",
+    },
   ];
-  const missing = accounts.filter(({ username, password }) => !username || !password);
+
+  const missing = accounts.filter(
+    ({ username, password }) => !username || !password
+  );
 
   if (missing.length > 0) {
     throw new Error(
-      "Set ADMIN_USERNAME, ADMIN_PASSWORD, CLIENT_USERNAME, and CLIENT_PASSWORD before the first start.",
+      "Set ADMIN_USERNAME, ADMIN_PASSWORD, CLIENT_USERNAME, and CLIENT_PASSWORD before the first start."
     );
   }
 
-  const prepared = await Promise.all(
-    accounts.map(async (account) => ({
-      ...account,
-      passwordHash: await bcrypt.hash(account.password, 12),
-    })),
-  );
-  const insert = database.prepare(
-    "INSERT INTO users (username, password_hash, role) VALUES (@username, @passwordHash, @role)",
-  );
+  const connection = await database.getConnection();
 
-  database.transaction(() => {
-    for (const account of prepared) insert.run(account);
-  })();
+  try {
+    await connection.beginTransaction();
+
+    for (const account of accounts) {
+      const passwordHash = await bcrypt.hash(account.password, 12);
+
+      await connection.execute(
+        `INSERT INTO users (username, password_hash, role)
+         VALUES (?, ?, ?)`,
+        [account.username, passwordHash, account.role]
+      );
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }

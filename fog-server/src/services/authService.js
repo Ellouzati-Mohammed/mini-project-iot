@@ -1,3 +1,4 @@
+
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
@@ -11,22 +12,31 @@ export function createAuthService(userRepository, {
 
   return {
     async login(username, password) {
-      const user = userRepository.findByUsername(username);
-      if (!user || !(await bcrypt.compare(password, user.passwordHash))) return null;
+      const user = await userRepository.findByUsername(username);
+
+      if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+        return null;
+      }
 
       const token = jwt.sign(
         { username: user.username, role: user.role },
         secret,
         { subject: String(user.id), expiresIn },
       );
+
       return {
         token,
-        user: { id: user.id, username: user.username, role: user.role },
+        user: {
+          id: user.id,
+          username: user.username,
+          role: user.role,
+        },
       };
     },
 
     verifyToken(token) {
       const payload = jwt.verify(token, secret);
+
       if (
         typeof payload === "string" ||
         typeof payload.sub !== "string" ||
@@ -36,6 +46,7 @@ export function createAuthService(userRepository, {
       ) {
         throw new Error("Invalid token claims");
       }
+
       return {
         id: Number(payload.sub),
         username: payload.username,

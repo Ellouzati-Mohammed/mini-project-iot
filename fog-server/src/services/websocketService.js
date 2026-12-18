@@ -1,3 +1,4 @@
+
 import { WebSocketServer } from "ws";
 
 let webSocketServer;
@@ -7,6 +8,7 @@ function snapshotMessage(state) {
     id: name.replace(/^place/i, "P"),
     etat: value,
   }));
+
   const values = Object.values(state.places);
   const hasFreeSpot = values.includes("libre");
 
@@ -14,7 +16,11 @@ function snapshotMessage(state) {
     type: "snapshot",
     spots,
     barrier: state.barriere,
-    global: state.occupied >= state.capacity ? "COMPLET" : hasFreeSpot ? "NON_COMPLET" : "INCONNU",
+    global: state.occupied >= state.capacity
+      ? "COMPLET"
+      : hasFreeSpot
+        ? "NON_COMPLET"
+        : "INCONNU",
   });
 }
 
@@ -47,46 +53,77 @@ export function createWebSocketService(server, {
     let authTimer;
 
     socket.on("close", () => clearTimeout(authTimer));
-    socket.on("error", (error) => console.error("WebSocket connection error:", error.message));
 
-    function authenticate(token) {
+    socket.on("error", (error) => {
+      console.error("WebSocket connection error:", error.message);
+    });
+
+    async function authenticate(token) {
       try {
         socket.user = authService.verifyToken(token);
       } catch {
-        auditService.log({
+        await auditService.log({
           eventType: "TENTATIVE",
           action: "websocket_authentication",
           result: "DENIED",
           reason: "invalid_token",
           ipAddress: request.socket.remoteAddress ?? null,
         });
+
         send(socket, {
           type: "error",
-          error: { code: "INVALID_TOKEN", message: "The access token is invalid or expired." },
+          error: {
+            code: "INVALID_TOKEN",
+            message: "The access token is invalid or expired.",
+          },
         });
+
         socket.close(1008, "Authentication required");
         return false;
       }
+
       clearTimeout(authTimer);
       socket.send(snapshotMessage(state));
-      auditService.log({
+
+      await auditService.log({
         actor: socket.user,
         eventType: "AUTH",
         action: "websocket_connect",
         result: "SUCCESS",
         ipAddress: request.socket.remoteAddress ?? null,
       });
+
       return true;
     }
 
     if (queryToken) {
-      if (!authenticate(queryToken)) return;
+      void authenticate(queryToken).catch((error) => {
+        console.error("WebSocket authentication failed:", error);
+        socket.close(1011, "Internal server error");
+      });
     } else {
-      authTimer = setTimeout(() => socket.close(1008, "Authentication required"), authTimeoutMs);
+      authTimer = setTimeout(
+        () => socket.close(1008, "Authentication required"),
+        authTimeoutMs
+      );
     }
 
     socket.on("message", (rawMessage) => {
+      void handleSocketMessage(rawMessage).catch((error) => {
+        console.error("WebSocket message handling failed:", error);
+        send(socket, {
+          type: "error",
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "The request failed.",
+          },
+        });
+      });
+    });
+
+    async function handleSocketMessage(rawMessage) {
       let data;
+
       try {
         data = JSON.parse(rawMessage.toString());
       } catch {
@@ -99,45 +136,43 @@ export function createWebSocketService(server, {
 
       if (!socket.user) {
         if (data?.type !== "auth" || typeof data.token !== "string") {
-          auditService.log({
+          await auditService.log({
             eventType: "TENTATIVE",
             action: "websocket_authentication",
             result: "DENIED",
             reason: "auth_message_required",
             ipAddress: request.socket.remoteAddress ?? null,
           });
+
           socket.close(1008, "Authentication must be the first message");
           return;
         }
-        authenticate(data.token);
+
+        await authenticate(data.token);
         return;
       }
 
       if (data?.type !== "barrier_command") return;
+
       const action = data.action ?? data.command;
+
       const body = {
         action,
         motif: data.motif ?? "normal",
       };
-      void barrierService.handleRequest(socket.user, body, {
-        ipAddress: request.socket.remoteAddress ?? null,
-      }).then((result) => {
-        send(socket, {
-          type: "command_result",
-          status: result.status,
-          reason: result.reason,
-          command: result.command,
-          motif: result.motif,
-        });
-      }).catch((error) => {
-        console.error("WebSocket barrier request failed:", error);
-        send(socket, {
-          type: "error",
-          error: { code: "INTERNAL_ERROR", message: "The barrier request failed." },
-        });
-      });
-    });
 
+      const result = await barrierService.handleRequest(socket.user, body, {
+        ipAddress: request.socket.remoteAddress ?? null,
+      });
+
+      send(socket, {
+        type: "command_result",
+        status: result.status,
+        reason: result.reason,
+        command: result.command,
+        motif: result.motif,
+      });
+    }
   });
 
   return {
@@ -152,6 +187,7 @@ export function broadcastState(state) {
   if (!webSocketServer) return;
 
   const message = snapshotMessage(state);
+
   for (const socket of webSocketServer.clients) {
     if (socket.readyState === 1 && socket.user) socket.send(message);
   }
