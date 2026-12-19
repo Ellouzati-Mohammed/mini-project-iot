@@ -154,12 +154,10 @@ export function createWebSocketService(server, {
 
       if (data?.type !== "barrier_command") return;
 
-      const action = data.action ?? data.command;
-
-      const body = {
-        action,
-        motif: data.motif ?? "normal",
-      };
+     const body = {
+  commande: data.commande ?? data.action ?? data.command,
+  motif: data.motif ?? "normal",
+};
 
       const result = await barrierService.handleRequest(socket.user, body, {
         ipAddress: request.socket.remoteAddress ?? null,

@@ -18,6 +18,7 @@ Servo barriere;
 // Etats du parking
 bool occupee[2] = {false, false};
 bool ouverte = false;
+bool ouvertureManuelle = false;
 bool majEcran = true;
 
 String commande = "";
@@ -173,33 +174,40 @@ void loop() {
     connecter();
   }
 
-  // Traitement des commandes du mobile
+  // Traitement des commandes MQTT
   String c = commande;
   commande = "";
 
   if (c == "ouvrir") {
 
-    if (!occupee[0] || !occupee[1]) {
-      bouger(true);
-    }
-    else {
-      Serial.println("Ouverture refusee : PARKING COMPLET");
-      bouger(false);
-    }
+    Serial.println("OUVERTURE MANUELLE ADMIN");
+
+    ouvertureManuelle = true;
+    bouger(true);
 
   }
   else if (c == "fermer") {
 
+    Serial.println("FERMETURE MANUELLE ADMIN");
+
+    ouvertureManuelle = false;
     bouger(false);
 
   }
 
-  // Fermeture automatique si les deux places sont occupees
-  if (occupee[0] && occupee[1] && ouverte) {
+  // Fermeture automatique uniquement si l'ouverture
+  // n'a pas ete demandee manuellement.
+  if (
+    ouverte &&
+    !ouvertureManuelle &&
+    occupee[0] &&
+    occupee[1]
+  ) {
 
     Serial.println("PARKING COMPLET : FERMETURE AUTOMATIQUE");
 
     bouger(false);
+
   }
 
   // Actualisation de l'affichage

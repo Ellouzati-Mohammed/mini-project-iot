@@ -45,9 +45,13 @@ export function createBarrierService({
         ipAddress,
       });
 
-      return { status: RESULT.ANOMALIE, reason: "Invalid barrier command or motif." };
+      return {
+        status: RESULT.ANOMALIE,
+        reason: "Invalid barrier command or motif.",
+      };
     }
 
+    // Seul un administrateur peut contrôler la barrière.
     if (!user || user.role !== "ADMIN") {
       await auditService.log({
         actor: user,
@@ -59,39 +63,13 @@ export function createBarrierService({
         ipAddress,
       });
 
-      return { status: RESULT.DENIED, reason: "Only an authenticated ADMIN can control the barrier." };
-    }
-
-    const capacityUnknown = Object.values(state.places).some(
-      (value) => value === "inconnue"
-    );
-
-    if (
-      request.type === "open" &&
-      request.motif === "normal" &&
-      (capacityUnknown || state.occupied >= state.capacity)
-    ) {
-      await auditService.log({
-        actor: user,
-        eventType: "BARRIER",
-        action: "barrier_open",
-        result: RESULT.DENIED,
-        reason: capacityUnknown ? "parking_capacity_unknown" : "parking_full",
-        resource: "parking/barriere",
-        metadata: {
-          occupied: state.occupied,
-          capacity: state.capacity,
-          motif: request.motif,
-        },
-        ipAddress,
-      });
-
       return {
         status: RESULT.DENIED,
-        reason: capacityUnknown ? "Parking capacity is unknown." : "Parking is full.",
+        reason: "Only an authenticated ADMIN can control the barrier.",
       };
     }
 
+    // Cooldown entre deux commandes successives.
     const now = Date.now();
     const lastRequestAt = lastRequestByUser.get(user.id);
 
@@ -112,12 +90,15 @@ export function createBarrierService({
       };
     }
 
+    // Génération de la commande MQTT.
     const command = commandPayloadFor(request, env);
 
     try {
       await publish("parking/barriere/commande", command);
     } catch (error) {
-      if (!(error instanceof MqttUnavailableError)) throw error;
+      if (!(error instanceof MqttUnavailableError)) {
+        throw error;
+      }
 
       await auditService.log({
         actor: user,
@@ -130,9 +111,13 @@ export function createBarrierService({
         ipAddress,
       });
 
-      return { status: RESULT.DENIED, reason: "MQTT broker is unavailable." };
+      return {
+        status: RESULT.DENIED,
+        reason: "MQTT broker is unavailable.",
+      };
     }
 
+    // Enregistrer la dernière commande acceptée.
     lastRequestByUser.set(user.id, now);
 
     await auditService.log({
@@ -141,11 +126,18 @@ export function createBarrierService({
       action: request.type === "open" ? "barrier_open" : "barrier_close",
       result: RESULT.OK,
       resource: "parking/barriere",
-      metadata: { command, motif: request.motif ?? null },
+      metadata: {
+        command,
+        motif: request.motif ?? null,
+      },
       ipAddress,
     });
 
-    return { status: RESULT.OK, command, motif: request.motif ?? null };
+    return {
+      status: RESULT.OK,
+      command,
+      motif: request.motif ?? null,
+    };
   }
 
   return { handleRequest };

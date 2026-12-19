@@ -15,10 +15,8 @@ import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 
 import { ActivityFeed } from '../components/ActivityFeed';
-import { ConfirmOpenModal } from '../components/ConfirmOpenModal';
 import { Header } from '../components/Header';
 import { OccupancyBar } from '../components/OccupancyBar';
-import { OpenBarrierButton } from '../components/OpenBarrierButton';
 import ParkingSpotRow from '../components/ParkingSpotRow';
 import { SearchBar } from '../components/SearchBar';
 import StatCard from '../components/StatCard';
@@ -29,6 +27,8 @@ import { useTheme } from '../theme';
 export default function Client() {
   const t = useTheme();
 
+  // Le Client conserve le WebSocket pour recevoir les données en temps réel.
+  // Il ne récupère aucune fonction de commande de la barrière.
   const {
     url,
     status,
@@ -37,27 +37,14 @@ export default function Client() {
     global,
     lastUpdate,
     events,
-    command,
-    openBarrier,
-    closeBarrier,
     reconnect,
   } = useParkingSocket();
 
   const [query, setQuery] = useState('');
-  const [confirmOpen, setConfirmOpen] = useState(false);
 
   // Déconnexion du compte mobile.
   const handleLogout = () => {
     router.replace('/Login');
-  };
-
-  // Confirmation si le parking est complet.
-  const onOpenPress = () => {
-    if (global === 'Complet') {
-      setConfirmOpen(true);
-    } else {
-      openBarrier();
-    }
   };
 
   // Statistiques du parking.
@@ -105,6 +92,7 @@ export default function Client() {
             <Text style={[styles.appTitle, { color: t.text }]}>
               Smart Parking
             </Text>
+
             <Text style={{ color: t.textMuted }}>
               Espace Client
             </Text>
@@ -114,7 +102,9 @@ export default function Client() {
             onPress={handleLogout}
             style={styles.logoutButton}
           >
-            <Text style={styles.logoutText}>Déconnexion</Text>
+            <Text style={styles.logoutText}>
+              Déconnexion
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -301,36 +291,6 @@ export default function Client() {
           </View>
         ) : null}
       </ScrollView>
-
-      {/* Commandes de la barrière */}
-      <View
-        style={[
-          styles.actionsZone,
-          {
-            backgroundColor: t.bg,
-            borderTopColor: t.border,
-          },
-        ]}
-      >
-        <OpenBarrierButton
-          status={status}
-          barrier={barrier}
-          command={command}
-          global={global}
-          onPress={onOpenPress}
-          onClose={closeBarrier}
-        />
-      </View>
-
-      {/* Confirmation ouverture */}
-      <ConfirmOpenModal
-        visible={confirmOpen}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          setConfirmOpen(false);
-          openBarrier();
-        }}
-      />
     </SafeAreaView>
   );
 }
@@ -435,12 +395,5 @@ const styles = StyleSheet.create({
   empty: {
     fontSize: 14,
     paddingVertical: 12,
-  },
-
-  actionsZone: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

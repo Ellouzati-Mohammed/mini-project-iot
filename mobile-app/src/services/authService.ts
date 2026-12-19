@@ -1,17 +1,52 @@
+import { saveAuthData, clearAuthData } from './tokenStorage';
 
-import type { LoginResponse } from '../types/auth';
-import { mockLogin } from '../mocks/mockAuth';
+const API_URL = process.env.EXPO_PUBLIC_FOG_API_URL;
 
-const USE_MOCK_AUTH = true;
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: 'ADMIN' | 'CLIENT';
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
 
 export async function login(
   username: string,
   password: string
-): Promise<LoginResponse> {
-  if (USE_MOCK_AUTH) {
-    return mockLogin(username, password);
+): Promise<AuthResponse> {
+  
+
+  console.log('FOG API URL =', API_URL);
+
+  if (!API_URL) {
+    throw new Error('URL du sderveur Fogdfgf non configurée.');
   }
 
-  // À remplacer par l'API réelle du Fog.
-  throw new Error('Authentication API not implemented');
+  const response = await fetch(`${API_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ username, password }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error?.message || 'Identifiants incorrects.');
+  }
+
+  if (!data.token || !data.user) {
+    throw new Error('Réponse invalide du serveur.');
+  }
+
+  await saveAuthData(data.token, data.user);
+  return data;
+}
+
+export async function logout(): Promise<void> {
+  await clearAuthData();
 }

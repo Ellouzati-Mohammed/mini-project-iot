@@ -1,18 +1,31 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import type { BarrierState, CommandState, ConnectionStatus, GlobalState } from '../data/parkingData';
+import type {
+  BarrierState,
+  CommandState,
+  ConnectionStatus,
+  GlobalState,
+} from '../data/parkingData';
+
 import { useTheme } from '../theme';
 
 type Props = {
   status: ConnectionStatus;
   barrier: BarrierState;
   command: CommandState;
-  global: GlobalState; 
+  global: GlobalState;
   onPress: () => void;
   onClose: () => void;
 };
 
-/** Remplace l'ancien bouton de simulation : ouverture manuelle de la barrière à distance. */
+const COOLDOWN_MS = 3000;
 
 export function OpenBarrierButton({
   status,
@@ -24,37 +37,67 @@ export function OpenBarrierButton({
 }: Props) {
   const t = useTheme();
 
+  const [cooldown, setCooldown] = useState(false);
+
+  useEffect(() => {
+    if (!cooldown) return;
+
+    const timer = setTimeout(() => {
+      setCooldown(false);
+    }, COOLDOWN_MS);
+
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
   const offline = status !== 'open';
   const pending = command === 'pending';
   const alreadyOpen = barrier === 'Ouverte';
-  const disabled = offline || pending;
   const full = global === 'Complet';
+
+  const disabled = offline || pending || cooldown;
 
   const label = offline
     ? 'Hors connexion'
     : pending
       ? 'Commande en cours…'
-      : alreadyOpen
-        ? 'Fermer la barrière'
-        : full
-          ? 'Ouvrir quand même'
-          : 'Ouvrir la barrière';
+      : cooldown
+        ? 'Veuillez patienter…'
+        : alreadyOpen
+          ? 'Fermer la barrière'
+          : full
+            ? 'Ouvrir quand même'
+            : 'Ouvrir la barrière';
 
-  const bg = alreadyOpen && !offline
+  const bg = disabled
+  ? t.neutral
+  : alreadyOpen
     ? t.warn
-    : disabled
-      ? t.neutral
-      : full
-        ? t.warn
-        : t.primary;
+    : full
+      ? t.warn
+      : t.primary;
+
+  const handlePress = () => {
+    if (disabled) return;
+
+    setCooldown(true);
+
+    if (alreadyOpen) {
+      onClose();
+    } else {
+      onPress();
+    }
+  };
 
   return (
     <View style={styles.wrap}>
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled, busy: pending }}
+        accessibilityState={{
+          disabled,
+          busy: pending,
+        }}
         disabled={disabled}
-        onPress={alreadyOpen ? onClose : onPress}
+        onPress={handlePress}
         style={({ pressed }) => [
           styles.button,
           {
@@ -63,7 +106,10 @@ export function OpenBarrierButton({
           },
         ]}
       >
-        {pending ? <ActivityIndicator color={t.onPrimary} /> : null}
+        {pending ? (
+          <ActivityIndicator color={t.onPrimary} />
+        ) : null}
+
         <Text style={[styles.text, { color: t.onPrimary }]}>
           {label}
         </Text>
@@ -79,8 +125,25 @@ export function OpenBarrierButton({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8 },
-  button: { minHeight: 56, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },
-  text: { fontSize: 17, fontWeight: '800' },
-  error: { fontSize: 13, textAlign: 'center', fontWeight: '600' },
+  wrap: {
+    gap: 8,
+  },
+  button: {
+    minHeight: 56,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+  },
+  text: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  error: {
+    fontSize: 13,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
 });

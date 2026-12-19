@@ -32,8 +32,10 @@ export default function LoginPage() {
 
       if (response.user.role === 'ADMIN') {
         router.replace('/Admin');
-      } else {
+      } else if (response.user.role === 'CLIENT') {
         router.replace('/Client');
+      } else {
+        setError('Rôle utilisateur non reconnu.');
       }
     } catch (err) {
       setError(
