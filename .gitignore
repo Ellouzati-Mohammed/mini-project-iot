@@ -16,3 +16,5 @@ Thumbs.db
 *.zip
 fog-server/data/*.db
 fog-server/data/*.db-*
+PC1/esp32-places/include/secrets.h
+PC2/esp32-acces/include/secrets.h

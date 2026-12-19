@@ -3,12 +3,12 @@
 #include <MQTT.h>
 #include <LiquidCrystal_I2C.h>
 #include <ESP32Servo.h>
+#include "secrets.h"
 
-// Configuration
-const char* MQTT_HOST = "10.84.170.39";
 const int SERVO_PIN = 18;
 const int LED_ROUGE = 25;
 const int LED_VERTE = 26;
+const unsigned long EXCEPTION_OPEN_TIMEOUT_MS = 30000;
 
 WiFiClient net;
 MQTTClient mqtt;
@@ -20,6 +20,8 @@ bool occupee[2] = {false, false};
 bool ouverte = false;
 bool ouvertureManuelle = false;
 bool majEcran = true;
+bool ouvertureExceptionnelle = false;
+unsigned long debutOuvertureExceptionnelle = 0;
 
 String commande = "";
 
@@ -125,9 +127,17 @@ void connecter() {
 
       Serial.println("Tentative connexion MQTT...");
 
-      if (mqtt.connect("esp32-acces")) {
+      mqtt.setWill("parking/status/pc2", "offline", true, 1);
+
+      if (mqtt.connect("esp32-acces", MQTT_USERNAME, MQTT_PASSWORD)) {
 
         Serial.println("MQTT connecte !");
+
+        if (mqtt.publish("parking/status/pc2", "online", true, 1)) {
+          Serial.println("MQTT -> parking/status/pc2 : online");
+        } else {
+          Serial.println("Echec publication status PC2");
+        }
 
         mqtt.subscribe("parking/place1", 1);
         mqtt.subscribe("parking/place2", 1);
@@ -156,9 +166,9 @@ void setup() {
   barriere.attach(SERVO_PIN, 500, 2400);
   barriere.write(0);
 
-  WiFi.begin("Wokwi-GUEST", "", 6);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
-  mqtt.begin(MQTT_HOST, 1883, net);
+  mqtt.begin(MQTT_BROKER_HOST, MQTT_BROKER_PORT, net);
   mqtt.onMessage(recevoir);
 }
 
@@ -179,6 +189,7 @@ void loop() {
   commande = "";
 
   if (c == "ouvrir") {
+    ouvertureExceptionnelle = false;
 
     Serial.println("OUVERTURE MANUELLE ADMIN");
 
@@ -186,15 +197,28 @@ void loop() {
     bouger(true);
 
   }
+  else if (c == "sortie" || c == "urgence") {
+    ouvertureExceptionnelle = true;
+    debutOuvertureExceptionnelle = millis();
+    Serial.println(c == "sortie"
+      ? "Ouverture exceptionnelle : SORTIE"
+      : "Ouverture exceptionnelle : URGENCE");
+    bouger(true);
+  }
   else if (c == "fermer") {
 
+<<<<<<< HEAD
     Serial.println("FERMETURE MANUELLE ADMIN");
 
     ouvertureManuelle = false;
+=======
+    ouvertureExceptionnelle = false;
+>>>>>>> 386f5149d1f677fdda9552b802410c7dbfc8d1d8
     bouger(false);
 
   }
 
+<<<<<<< HEAD
   // Fermeture automatique uniquement si l'ouverture
   // n'a pas ete demandee manuellement.
   if (
@@ -203,6 +227,17 @@ void loop() {
     occupee[0] &&
     occupee[1]
   ) {
+=======
+  if (
+    ouvertureExceptionnelle &&
+    millis() - debutOuvertureExceptionnelle >= EXCEPTION_OPEN_TIMEOUT_MS
+  ) {
+    Serial.println("Fin du delai d'ouverture exceptionnelle");
+    ouvertureExceptionnelle = false;
+    bouger(false);
+  }
+  else if (!ouvertureExceptionnelle && occupee[0] && occupee[1] && ouverte) {
+>>>>>>> 386f5149d1f677fdda9552b802410c7dbfc8d1d8
 
     Serial.println("PARKING COMPLET : FERMETURE AUTOMATIQUE");
 

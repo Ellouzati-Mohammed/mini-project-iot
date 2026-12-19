@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import test from "node:test";
+import bcrypt from "bcryptjs";
 import WebSocket from "ws";
 import request from "supertest";
 import { createApp } from "../src/app.js";
-import { createDatabase } from "../src/config/database.js";
 import { MqttUnavailableError } from "../src/errors.js";
 import { createParkingState } from "../src/services/parkingState.js";
 import { createParkingValidator, validateParkingMessage } from "../src/services/parkingValidator.js";
@@ -22,15 +22,66 @@ const env = {
   BARRIER_COOLDOWN_MS: "1000",
 };
 
-async function createFixture() {
-  const database = await createDatabase({ filename: ":memory:", env });
+async function createFixture({ publish } = {}) {
+  const users = new Map([
+    ["admin", {
+      id: 1,
+      username: "admin",
+      passwordHash: await bcrypt.hash(env.ADMIN_PASSWORD, 4),
+      role: "ADMIN",
+    }],
+    ["client", {
+      id: 2,
+      username: "client",
+      passwordHash: await bcrypt.hash(env.CLIENT_PASSWORD, 4),
+      role: "CLIENT",
+    }],
+  ]);
+  const logs = [];
+  let nextAuditId = 1;
+  const userRepository = {
+    async findByUsername(username) {
+      return users.get(username) ?? null;
+    },
+  };
+  const auditRepository = {
+    async create(entry) {
+      const row = {
+        id: nextAuditId++,
+        actor_id: entry.actorId,
+        actor_username: entry.actorUsername,
+        event_type: entry.eventType,
+        action: entry.action,
+        result: entry.result,
+        reason: entry.reason,
+        resource: entry.resource,
+        metadata_json: entry.metadata ? JSON.stringify(entry.metadata) : null,
+        metadata: entry.metadata,
+        ip_address: entry.ipAddress,
+        created_at: new Date().toISOString(),
+      };
+      logs.push(row);
+      return row;
+    },
+    async list({ filters = {}, limit = 50, offset = 0 }) {
+      const matching = logs.filter((row) =>
+        (!filters.eventType || row.event_type === filters.eventType) &&
+        (!filters.result || row.result === filters.result) &&
+        (!filters.actorUsername || row.actor_username === filters.actorUsername) &&
+        (!filters.from || row.created_at >= filters.from) &&
+        (!filters.to || row.created_at <= filters.to)
+      );
+      return { items: matching.slice(offset, offset + limit), total: matching.length };
+    },
+  };
   const state = createParkingState({ capacity: 2 });
   const publications = [];
   const services = createApp({
-    database,
+    userRepository,
+    auditRepository,
     state,
     env,
-    publish: async (...publication) => publications.push(publication),
+    publish: publish ?? (async (...publication) => publications.push(publication)),
   });
 
   async function login(username, password) {
@@ -43,13 +94,10 @@ async function createFixture() {
 
   return {
     ...services,
-    database,
     state,
     publications,
     login,
-    close() {
-      database.close();
-    },
+    close() {},
   };
 }
 
@@ -149,31 +197,23 @@ test("parking API requires authentication, ADMIN control, and permits only excep
 });
 
 test("REST reports broker publication failure as service unavailable", async () => {
-  const database = await createDatabase({ filename: ":memory:", env });
-  const state = createParkingState({ capacity: 2 });
-  const services = createApp({
-    database,
-    state,
-    env,
+  const fixture = await createFixture({
     publish: async () => {
       throw new MqttUnavailableError("MQTT broker is disconnected.");
     },
   });
   try {
-    state.update("parking/place1", "libre");
-    state.update("parking/place2", "libre");
-    const login = await request(services.app)
-      .post("/api/auth/login")
-      .send({ username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD })
-      .expect(200);
-    const failure = await request(services.app)
+    fixture.state.update("parking/place1", "libre");
+    fixture.state.update("parking/place2", "libre");
+    const admin = await fixture.login(env.ADMIN_USERNAME, env.ADMIN_PASSWORD);
+    const failure = await request(fixture.app)
       .post("/api/parking/barriere")
-      .set("Authorization", `Bearer ${login.body.token}`)
+      .set("Authorization", `Bearer ${admin.token}`)
       .send({ commande: "ouvrir" })
       .expect(503);
     assert.equal(failure.body.error.code, "DENIED");
   } finally {
-    database.close();
+    fixture.close();
   }
 });
 
@@ -340,7 +380,7 @@ test("MQTT service subscribes to parking topics and audits invalid and unauthori
       topic === "parking/barriere/commande" && payload === "sortie" && options.qos === 0,
     ));
 
-    const audit = fixture.auditService.list({ filters: {}, limit: 50, offset: 0 });
+    const audit = await fixture.auditService.list({ filters: {}, limit: 50, offset: 0 });
     assert.ok(audit.items.some((entry) => entry.event_type === "ANOMALIE" && entry.resource === "parking/place3"));
     assert.ok(audit.items.some((entry) => entry.event_type === "ANOMALIE" && entry.resource === "parking/place1"));
     assert.equal(

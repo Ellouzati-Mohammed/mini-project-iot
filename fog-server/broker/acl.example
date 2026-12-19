@@ -1,0 +1,16 @@
+user fog
+topic read parking/#
+topic write parking/barriere/commande
+topic write parking/status/fog
+
+user pc1
+topic write parking/place1
+topic write parking/place2
+topic write parking/status/pc1
+
+user pc2
+topic read parking/place1
+topic read parking/place2
+topic read parking/barriere/commande
+topic write parking/barriere/etat
+topic write parking/status/pc2
