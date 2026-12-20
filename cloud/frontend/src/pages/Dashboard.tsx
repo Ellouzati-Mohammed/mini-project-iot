@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import {
   AreaChart,
   Area,
@@ -14,60 +16,188 @@ import {
   Activity,
   AlertTriangle,
   Server,
-  Radio,
   Clock,
 } from "lucide-react";
 
-// Temporary demo data
-const occupancyData = [
-  { time: "08:00", occupied: 0 },
-  { time: "09:00", occupied: 1 },
-  { time: "10:00", occupied: 1 },
-  { time: "11:00", occupied: 2 },
-  { time: "12:00", occupied: 1 },
-  { time: "13:00", occupied: 2 },
-  { time: "14:00", occupied: 1 },
-  { time: "15:00", occupied: 1 },
-];
+import {
+  getHealth,
+  getIotEvents,
+  type IotEvent,
+} from "../services/api";
 
-const recentEvents = [
-  {
-    id: 1,
-    event: "Place 1 occupied",
-    source: "PC1",
-    time: "15:02",
-    status: "OK",
-  },
-  {
-    id: 2,
-    event: "Barrier opened",
-    source: "PC2",
-    time: "14:48",
-    status: "OK",
-  },
-  {
-    id: 3,
-    event: "Place 2 became free",
-    source: "PC1",
-    time: "14:35",
-    status: "OK",
-  },
-  {
-    id: 4,
-    event: "Unauthorized barrier attempt",
-    source: "Mobile",
-    time: "14:20",
-    status: "DENIED",
-  },
-];
+const PARKING_CAPACITY = 2;
 
-const systemStatus = [
-  { name: "Fog Server", status: "Online", icon: Server },
-  { name: "ESP32 PC1", status: "Online", icon: Radio },
-  { name: "ESP32 PC2", status: "Online", icon: Radio },
-];
+type OccupancyPoint = {
+  time: string;
+  occupied: number;
+};
+
+function isPlaceStateEvent(event: IotEvent) {
+  return event.event_type === "PLACE_STATE";
+}
+
+function normalizeState(value: unknown): "occupied" | "free" | null {
+  const state = String(value).toLowerCase();
+
+  if (["occupee", "occupée", "occupied"].includes(state)) {
+    return "occupied";
+  }
+
+  if (["libre", "free"].includes(state)) {
+    return "free";
+  }
+
+  return null;
+}
+
+function formatEvent(event: IotEvent) {
+  if (isPlaceStateEvent(event)) {
+    const state = normalizeState(event.value);
+
+    if (state === "occupied") {
+      return `${event.entity} occupied`;
+    }
+
+    if (state === "free") {
+      return `${event.entity} became free`;
+    }
+  }
+
+  return `${event.event_type} - ${event.entity}`;
+}
+
+function formatTime(timestamp: string) {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getOccupancyData(events: IotEvent[]): OccupancyPoint[] {
+  const today = new Date();
+  const startOfDay = new Date(today);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const sortedEvents = [...events]
+    .filter(isPlaceStateEvent)
+    .sort(
+      (a, b) =>
+        new Date(a.timestamp).getTime() -
+        new Date(b.timestamp).getTime()
+    );
+
+  const states: Record<string, "occupied" | "free"> = {};
+  const chartData: OccupancyPoint[] = [];
+
+  for (const event of sortedEvents) {
+    const state = normalizeState(event.value);
+
+    if (!state) continue;
+
+    states[event.entity] = state;
+
+    const eventDate = new Date(event.timestamp);
+
+    if (eventDate >= startOfDay) {
+      const occupied = Object.values(states).filter(
+        (value) => value === "occupied"
+      ).length;
+
+      chartData.push({
+        time: formatTime(event.timestamp),
+        occupied,
+      });
+    }
+  }
+
+  return chartData;
+}
 
 export default function Dashboard() {
+  const [events, setEvents] = useState<IotEvent[]>([]);
+  const [cloudOnline, setCloudOnline] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const [healthResult, iotResult] = await Promise.allSettled([
+          getHealth(),
+          getIotEvents(1, 100),
+        ]);
+
+        if (healthResult.status === "fulfilled") {
+          setCloudOnline(healthResult.value.success);
+        } else {
+          setCloudOnline(false);
+        }
+
+        if (iotResult.status === "fulfilled") {
+          setEvents(iotResult.value.data);
+        } else {
+          throw iotResult.reason;
+        }
+      } catch (err) {
+        console.error("Dashboard API error:", err);
+        setError("Unable to retrieve IoT events from the Cloud API.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  // Latest known state of each parking place
+  const latestStates: Record<string, "occupied" | "free"> = {};
+
+  [...events]
+    .filter(isPlaceStateEvent)
+    .sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() -
+        new Date(a.timestamp).getTime()
+    )
+    .forEach((event) => {
+      if (latestStates[event.entity] !== undefined) return;
+
+      const state = normalizeState(event.value);
+
+      if (state) {
+        latestStates[event.entity] = state;
+      }
+    });
+
+  const knownPlaces = Object.keys(latestStates).length;
+
+  const occupiedPlaces = Object.values(latestStates).filter(
+    (state) => state === "occupied"
+  ).length;
+
+  const availablePlaces = Object.values(latestStates).filter(
+    (state) => state === "free"
+  ).length;
+
+  const occupancyRate = Math.round(
+    (occupiedPlaces / PARKING_CAPACITY) * 100
+  );
+
+  const today = new Date();
+
+  const eventsToday = events.filter((event) => {
+    const date = new Date(event.timestamp);
+
+    return date.toDateString() === today.toDateString();
+  }).length;
+
+  const occupancyData = getOccupancyData(events);
+
+  const recentEvents = events.slice(0, 5);
+
   return (
     <div className="dashboard">
       <div className="dashboard-heading">
@@ -75,8 +205,18 @@ export default function Dashboard() {
           <h2>Parking Overview</h2>
           <p>Monitor your Smart Parking system.</p>
         </div>
-        <span className="demo-badge">Demo data</span>
+
+        <span className="demo-badge">
+          {loading ? "Loading..." : "Live API data"}
+        </span>
       </div>
+
+      {error && (
+        <div className="dashboard-error">
+          <AlertTriangle size={18} />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Statistics */}
       <section className="stats-grid">
@@ -84,9 +224,13 @@ export default function Dashboard() {
           <div className="stat-icon blue">
             <Car size={21} />
           </div>
+
           <div>
             <p>Occupied Places</p>
-            <h3>1 <span>/ 2</span></h3>
+            <h3>
+              {loading ? "--" : occupiedPlaces}
+              <span> / {PARKING_CAPACITY}</span>
+            </h3>
           </div>
         </div>
 
@@ -94,9 +238,10 @@ export default function Dashboard() {
           <div className="stat-icon green">
             <ParkingCircle size={21} />
           </div>
+
           <div>
             <p>Available Places</p>
-            <h3>1</h3>
+            <h3>{loading ? "--" : availablePlaces}</h3>
           </div>
         </div>
 
@@ -104,9 +249,10 @@ export default function Dashboard() {
           <div className="stat-icon purple">
             <Activity size={21} />
           </div>
+
           <div>
             <p>Occupancy Rate</p>
-            <h3>50%</h3>
+            <h3>{loading ? "--" : `${occupancyRate}%`}</h3>
           </div>
         </div>
 
@@ -114,12 +260,20 @@ export default function Dashboard() {
           <div className="stat-icon orange">
             <AlertTriangle size={21} />
           </div>
+
           <div>
             <p>Events Today</p>
-            <h3>24</h3>
+            <h3>{loading ? "--" : eventsToday}</h3>
           </div>
         </div>
       </section>
+
+      {!loading && (
+        <p className="dashboard-data-note">
+          Latest recorded states: {knownPlaces}/{PARKING_CAPACITY} parking
+          places. Statistics are based on the latest 100 retrieved events.
+        </p>
+      )}
 
       {/* Chart and system status */}
       <section className="dashboard-grid">
@@ -129,26 +283,46 @@ export default function Dashboard() {
               <h3>Parking Occupancy</h3>
               <p>Occupied places throughout the day</p>
             </div>
+
             <Clock size={19} />
           </div>
 
           <div className="chart-container">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={occupancyData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="time" />
-                <YAxis domain={[0, 2]} allowDecimals={false} />
-                <Tooltip />
-                <Area
-                  type="monotone"
-                  dataKey="occupied"
-                  stroke="#2563eb"
-                  fill="#93c5fd"
-                  fillOpacity={0.3}
-                  strokeWidth={2}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            {loading ? (
+              <p className="dashboard-placeholder">Loading chart...</p>
+            ) : occupancyData.length === 0 ? (
+              <p className="dashboard-placeholder">
+                No parking state events recorded today.
+              </p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={occupancyData}>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
+
+                  <XAxis dataKey="time" />
+
+                  <YAxis
+                    domain={[0, PARKING_CAPACITY]}
+                    allowDecimals={false}
+                  />
+
+                  <Tooltip />
+
+                  <Area
+                    type="stepAfter"
+                    dataKey="occupied"
+                    name="Occupied places"
+                    stroke="#2563eb"
+                    fill="#93c5fd"
+                    fillOpacity={0.3}
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -156,28 +330,26 @@ export default function Dashboard() {
           <div className="card-heading">
             <div>
               <h3>System Status</h3>
-              <p>Connected components</p>
+              <p>Cloud backend availability</p>
             </div>
           </div>
 
           <div className="system-list">
-            {systemStatus.map((item) => {
-              const Icon = item.icon;
+            <div className="system-item">
+              <div className="system-name">
+                <Server size={19} />
+                <span>Cloud Backend</span>
+              </div>
 
-              return (
-                <div className="system-item" key={item.name}>
-                  <div className="system-name">
-                    <Icon size={19} />
-                    <span>{item.name}</span>
-                  </div>
-
-                  <span className="system-online">
-                    <span className="connection-dot" />
-                    {item.status}
-                  </span>
-                </div>
-              );
-            })}
+              <span
+                className={
+                  cloudOnline ? "system-online" : "system-offline"
+                }
+              >
+                <span className="connection-dot" />
+                {loading ? "Checking..." : cloudOnline ? "Online" : "Offline"}
+              </span>
+            </div>
           </div>
         </div>
       </section>
@@ -203,22 +375,28 @@ export default function Dashboard() {
             </thead>
 
             <tbody>
-              {recentEvents.map((event) => (
-                <tr key={event.id}>
-                  <td>{event.event}</td>
-                  <td>{event.source}</td>
-                  <td>{event.time}</td>
-                  <td>
-                    <span
-                      className={`event-badge ${
-                        event.status === "OK" ? "success" : "denied"
-                      }`}
-                    >
-                      {event.status}
-                    </span>
-                  </td>
+              {loading ? (
+                <tr>
+                  <td colSpan={4}>Loading events...</td>
                 </tr>
-              ))}
+              ) : recentEvents.length === 0 ? (
+                <tr>
+                  <td colSpan={4}>No IoT events found.</td>
+                </tr>
+              ) : (
+                recentEvents.map((event) => (
+                  <tr key={event._id}>
+                    <td>{formatEvent(event)}</td>
+                    <td>{event.source}</td>
+                    <td>{formatTime(event.timestamp)}</td>
+                    <td>
+                      <span className="event-badge success">
+                        RECORDED
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

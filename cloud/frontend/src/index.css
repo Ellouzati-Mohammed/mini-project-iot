@@ -233,6 +233,46 @@ body {
   font-weight: 600;
 }
 
+.dashboard-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.dashboard-data-note {
+  margin: -12px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.dashboard-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.system-offline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.system-offline .connection-dot {
+  background: #dc2626;
+}
+
 /* Statistics */
 
 .stats-grid {
