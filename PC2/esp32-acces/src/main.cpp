@@ -207,18 +207,13 @@ void loop() {
   }
   else if (c == "fermer") {
 
-<<<<<<< HEAD
     Serial.println("FERMETURE MANUELLE ADMIN");
 
     ouvertureManuelle = false;
-=======
-    ouvertureExceptionnelle = false;
->>>>>>> 386f5149d1f677fdda9552b802410c7dbfc8d1d8
     bouger(false);
 
   }
 
-<<<<<<< HEAD
   // Fermeture automatique uniquement si l'ouverture
   // n'a pas ete demandee manuellement.
   if (
@@ -227,17 +222,6 @@ void loop() {
     occupee[0] &&
     occupee[1]
   ) {
-=======
-  if (
-    ouvertureExceptionnelle &&
-    millis() - debutOuvertureExceptionnelle >= EXCEPTION_OPEN_TIMEOUT_MS
-  ) {
-    Serial.println("Fin du delai d'ouverture exceptionnelle");
-    ouvertureExceptionnelle = false;
-    bouger(false);
-  }
-  else if (!ouvertureExceptionnelle && occupee[0] && occupee[1] && ouverte) {
->>>>>>> 386f5149d1f677fdda9552b802410c7dbfc8d1d8
 
     Serial.println("PARKING COMPLET : FERMETURE AUTOMATIQUE");
 
