@@ -10,168 +10,202 @@ import {
   Filter,
 } from "lucide-react";
 
-type EventType =
-  | "OCCUPIED"
-  | "FREE"
-  | "BARRIER_OPENED"
-  | "BARRIER_CLOSED";
-
-type HistoryEvent = {
-  id: number;
-  timestamp: string;
-  type: EventType;
-  place: string;
-  previousState: string;
-  newState: string;
+interface IotEvent {
+  _id: string;
   source: string;
-};
+  event_type: string;
+  entity: string;
+  value: unknown;
+  global_occupancy: number | null;
+  metadata: Record<string, unknown> | null;
+  timestamp: string;
+}
 
-const mockEvents: HistoryEvent[] = [
+const mockEvents: IotEvent[] = [
   {
-    id: 1,
-    timestamp: "2026-12-20 14:32:18",
-    type: "OCCUPIED",
-    place: "Place 1",
-    previousState: "FREE",
-    newState: "OCCUPIED",
-    source: "ESP32 - PC1",
+    _id: "1",
+    source: "PC1",
+    event_type: "PLACE_STATE",
+    entity: "place1",
+    value: "occupee",
+    global_occupancy: 50,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-20T14:32:18.000Z",
   },
   {
-    id: 2,
-    timestamp: "2026-12-20 14:28:45",
-    type: "BARRIER_OPENED",
-    place: "Main Entrance",
-    previousState: "CLOSED",
-    newState: "OPEN",
-    source: "Fog Server",
+    _id: "2",
+    source: "FOG",
+    event_type: "BARRIER_STATE",
+    entity: "barriere",
+    value: "ouvert",
+    global_occupancy: 50,
+    metadata: { device: "Fog Server" },
+    timestamp: "2026-12-20T14:28:45.000Z",
   },
   {
-    id: 3,
-    timestamp: "2026-12-20 14:25:10",
-    type: "FREE",
-    place: "Place 2",
-    previousState: "OCCUPIED",
-    newState: "FREE",
-    source: "ESP32 - PC2",
+    _id: "3",
+    source: "PC2",
+    event_type: "PLACE_STATE",
+    entity: "place2",
+    value: "libre",
+    global_occupancy: 50,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-20T14:25:10.000Z",
   },
   {
-    id: 4,
-    timestamp: "2026-12-20 14:20:33",
-    type: "BARRIER_CLOSED",
-    place: "Main Entrance",
-    previousState: "OPEN",
-    newState: "CLOSED",
-    source: "Fog Server",
+    _id: "4",
+    source: "FOG",
+    event_type: "BARRIER_STATE",
+    entity: "barriere",
+    value: "ferme",
+    global_occupancy: 50,
+    metadata: { device: "Fog Server" },
+    timestamp: "2026-12-20T14:20:33.000Z",
   },
   {
-    id: 5,
-    timestamp: "2026-12-20 13:58:12",
-    type: "OCCUPIED",
-    place: "Place 2",
-    previousState: "FREE",
-    newState: "OCCUPIED",
-    source: "ESP32 - PC2",
+    _id: "5",
+    source: "PC2",
+    event_type: "PLACE_STATE",
+    entity: "place2",
+    value: "occupee",
+    global_occupancy: 100,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-20T13:58:12.000Z",
   },
   {
-    id: 6,
-    timestamp: "2026-12-20 13:45:07",
-    type: "FREE",
-    place: "Place 1",
-    previousState: "OCCUPIED",
-    newState: "FREE",
-    source: "ESP32 - PC1",
+    _id: "6",
+    source: "PC1",
+    event_type: "PLACE_STATE",
+    entity: "place1",
+    value: "libre",
+    global_occupancy: 50,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-20T13:45:07.000Z",
   },
   {
-    id: 7,
-    timestamp: "2026-12-20 13:30:22",
-    type: "BARRIER_OPENED",
-    place: "Main Entrance",
-    previousState: "CLOSED",
-    newState: "OPEN",
-    source: "Fog Server",
+    _id: "7",
+    source: "FOG",
+    event_type: "BARRIER_STATE",
+    entity: "barriere",
+    value: "ouvert",
+    global_occupancy: 50,
+    metadata: { device: "Fog Server" },
+    timestamp: "2026-12-20T13:30:22.000Z",
   },
   {
-    id: 8,
-    timestamp: "2026-12-20 13:15:41",
-    type: "OCCUPIED",
-    place: "Place 1",
-    previousState: "FREE",
-    newState: "OCCUPIED",
-    source: "ESP32 - PC1",
+    _id: "8",
+    source: "PC1",
+    event_type: "PLACE_STATE",
+    entity: "place1",
+    value: "occupee",
+    global_occupancy: 50,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-20T13:15:41.000Z",
   },
   {
-    id: 9,
-    timestamp: "2026-12-20 12:50:09",
-    type: "BARRIER_CLOSED",
-    place: "Main Entrance",
-    previousState: "OPEN",
-    newState: "CLOSED",
-    source: "Fog Server",
+    _id: "9",
+    source: "FOG",
+    event_type: "BARRIER_STATE",
+    entity: "barriere",
+    value: "ferme",
+    global_occupancy: 50,
+    metadata: { device: "Fog Server" },
+    timestamp: "2026-12-20T12:50:09.000Z",
   },
   {
-    id: 10,
-    timestamp: "2026-12-20 12:35:26",
-    type: "FREE",
-    place: "Place 2",
-    previousState: "OCCUPIED",
-    newState: "FREE",
-    source: "ESP32 - PC2",
+    _id: "10",
+    source: "PC2",
+    event_type: "PLACE_STATE",
+    entity: "place2",
+    value: "libre",
+    global_occupancy: 0,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-20T12:35:26.000Z",
   },
   {
-    id: 11,
-    timestamp: "2026-12-19 18:42:15",
-    type: "OCCUPIED",
-    place: "Place 2",
-    previousState: "FREE",
-    newState: "OCCUPIED",
-    source: "ESP32 - PC2",
+    _id: "11",
+    source: "FOG",
+    event_type: "GLOBAL_OCCUPANCY",
+    entity: "parking",
+    value: 50,
+    global_occupancy: 50,
+    metadata: { device: "Fog Server" },
+    timestamp: "2026-12-19T18:42:15.000Z",
   },
   {
-    id: 12,
-    timestamp: "2026-12-19 17:20:08",
-    type: "BARRIER_OPENED",
-    place: "Main Entrance",
-    previousState: "CLOSED",
-    newState: "OPEN",
-    source: "Fog Server",
+    _id: "12",
+    source: "PC1",
+    event_type: "PLACE_STATE",
+    entity: "place1",
+    value: "libre",
+    global_occupancy: 0,
+    metadata: { device: "ESP32", sensor: "ultrasonic" },
+    timestamp: "2026-12-19T17:20:08.000Z",
   },
 ];
 
 const ITEMS_PER_PAGE = 6;
 
-function getEventLabel(type: EventType) {
-  const labels: Record<EventType, string> = {
-    OCCUPIED: "Place Occupied",
-    FREE: "Place Available",
-    BARRIER_OPENED: "Barrier Opened",
-    BARRIER_CLOSED: "Barrier Closed",
-  };
+function formatDate(timestamp: string) {
+  return new Date(timestamp).toLocaleString();
+}
 
-  return labels[type];
+function formatValue(value: unknown): string {
+  if (typeof value === "object" && value !== null) {
+    return JSON.stringify(value);
+  }
+
+  return String(value);
+}
+
+function getEventClass(eventType: string) {
+  return eventType.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
 }
 
 export default function History() {
   const [search, setSearch] = useState("");
   const [eventFilter, setEventFilter] = useState("ALL");
-  const [placeFilter, setPlaceFilter] = useState("ALL");
+  const [sourceFilter, setSourceFilter] = useState("ALL");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+
+  const eventTypes = [...new Set(mockEvents.map((event) => event.event_type))];
+  const sources = [...new Set(mockEvents.map((event) => event.source))];
 
   const filteredEvents = useMemo(() => {
     return mockEvents.filter((event) => {
+      const searchText = search.toLowerCase();
+
       const matchesSearch =
-        event.source.toLowerCase().includes(search.toLowerCase()) ||
-        event.place.toLowerCase().includes(search.toLowerCase()) ||
-        getEventLabel(event.type).toLowerCase().includes(search.toLowerCase());
+        event.source.toLowerCase().includes(searchText) ||
+        event.entity.toLowerCase().includes(searchText) ||
+        event.event_type.toLowerCase().includes(searchText) ||
+        formatValue(event.value).toLowerCase().includes(searchText);
 
       const matchesType =
-        eventFilter === "ALL" || event.type === eventFilter;
+        eventFilter === "ALL" || event.event_type === eventFilter;
 
-      const matchesPlace =
-        placeFilter === "ALL" || event.place === placeFilter;
+      const matchesSource =
+        sourceFilter === "ALL" || event.source === sourceFilter;
 
-      return matchesSearch && matchesType && matchesPlace;
+      const eventDate = event.timestamp.slice(0, 10);
+
+      const matchesStartDate =
+        !startDate || eventDate >= startDate;
+
+      const matchesEndDate =
+        !endDate || eventDate <= endDate;
+
+      return (
+        matchesSearch &&
+        matchesType &&
+        matchesSource &&
+        matchesStartDate &&
+        matchesEndDate
+      );
     });
-  }, [search, eventFilter, placeFilter]);
+  }, [search, eventFilter, sourceFilter, startDate, endDate]);
 
   const totalPages = Math.max(
     1,
@@ -183,16 +217,20 @@ export default function History() {
     currentPage * ITEMS_PER_PAGE,
   );
 
-  const occupiedCount = mockEvents.filter(
-    (event) => event.type === "OCCUPIED",
+  const today = new Date().toISOString().slice(0, 10);
+
+  const eventsToday = mockEvents.filter(
+    (event) => event.timestamp.slice(0, 10) === today,
   ).length;
 
-  const availableCount = mockEvents.filter(
-    (event) => event.type === "FREE",
+  const occupancyEvents = mockEvents.filter(
+    (event) => event.event_type === "PLACE_STATE",
   ).length;
 
-  const barrierCount = mockEvents.filter(
-    (event) => event.type === "BARRIER_OPENED",
+  const barrierEvents = mockEvents.filter(
+    (event) =>
+      event.event_type === "BARRIER_STATE" &&
+      String(event.value).toLowerCase() === "ouvert",
   ).length;
 
   return (
@@ -206,6 +244,7 @@ export default function History() {
         <span className="demo-badge">DEMO DATA</span>
       </div>
 
+      {/* Summary cards */}
       <div className="history-stats">
         <div className="history-stat-card">
           <div className="history-stat-icon blue">
@@ -224,7 +263,7 @@ export default function History() {
           </div>
           <div>
             <p>Occupancy Changes</p>
-            <h3>{occupiedCount + availableCount}</h3>
+            <h3>{occupancyEvents}</h3>
             <span>Parking state updates</span>
           </div>
         </div>
@@ -235,7 +274,7 @@ export default function History() {
           </div>
           <div>
             <p>Barrier Openings</p>
-            <h3>{barrierCount}</h3>
+            <h3>{barrierEvents}</h3>
             <span>Recorded openings</span>
           </div>
         </div>
@@ -246,18 +285,13 @@ export default function History() {
           </div>
           <div>
             <p>Events Today</p>
-            <h3>
-              {
-                mockEvents.filter((event) =>
-                  event.timestamp.startsWith("2026-12-20"),
-                ).length
-              }
-            </h3>
+            <h3>{eventsToday}</h3>
             <span>Today's recorded activity</span>
           </div>
         </div>
       </div>
 
+      {/* History table */}
       <div className="history-table-card">
         <div className="history-table-header">
           <div>
@@ -270,12 +304,14 @@ export default function History() {
           </span>
         </div>
 
+        {/* Filters */}
         <div className="history-filters">
           <div className="history-search">
             <Search size={18} />
+
             <input
               type="text"
-              placeholder="Search events, places or sources..."
+              placeholder="Search events, entities or sources..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -286,6 +322,7 @@ export default function History() {
 
           <div className="history-filter-select">
             <Filter size={17} />
+
             <select
               value={eventFilter}
               onChange={(e) => {
@@ -293,39 +330,86 @@ export default function History() {
                 setCurrentPage(1);
               }}
             >
-              <option value="ALL">All Events</option>
-              <option value="OCCUPIED">Place Occupied</option>
-              <option value="FREE">Place Available</option>
-              <option value="BARRIER_OPENED">Barrier Opened</option>
-              <option value="BARRIER_CLOSED">Barrier Closed</option>
+              <option value="ALL">All Event Types</option>
+
+              {eventTypes.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
             </select>
           </div>
 
           <div className="history-filter-select">
             <select
-              value={placeFilter}
+              value={sourceFilter}
               onChange={(e) => {
-                setPlaceFilter(e.target.value);
+                setSourceFilter(e.target.value);
                 setCurrentPage(1);
               }}
             >
-              <option value="ALL">All Locations</option>
-              <option value="Place 1">Place 1</option>
-              <option value="Place 2">Place 2</option>
-              <option value="Main Entrance">Main Entrance</option>
+              <option value="ALL">All Sources</option>
+
+              {sources.map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
+        <div className="history-date-filters">
+          <label>
+            From
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setCurrentPage(1);
+              }}
+            />
+          </label>
+
+          <label>
+            To
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setCurrentPage(1);
+              }}
+            />
+          </label>
+
+          <button
+            type="button"
+            className="clear-filters"
+            onClick={() => {
+              setSearch("");
+              setEventFilter("ALL");
+              setSourceFilter("ALL");
+              setStartDate("");
+              setEndDate("");
+              setCurrentPage(1);
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+
+        {/* Events */}
         <div className="history-table-wrapper">
           <table className="history-table">
             <thead>
               <tr>
                 <th>Timestamp</th>
-                <th>Event</th>
-                <th>Location</th>
-                <th>Previous State</th>
-                <th>New State</th>
+                <th>Event Type</th>
+                <th>Entity</th>
+                <th>Value</th>
+                <th>Occupancy</th>
                 <th>Source</th>
               </tr>
             </thead>
@@ -333,37 +417,42 @@ export default function History() {
             <tbody>
               {paginatedEvents.length > 0 ? (
                 paginatedEvents.map((event) => (
-                  <tr key={event.id}>
+                  <tr key={event._id}>
                     <td className="history-timestamp">
-                      {event.timestamp}
-                    </td>
-
-                    <td>
-                      <span className={`event-badge ${event.type.toLowerCase()}`}>
-                        {getEventLabel(event.type)}
-                      </span>
-                    </td>
-
-                    <td>{event.place}</td>
-
-                    <td>
-                      <span className="state-text">{event.previousState}</span>
+                      {formatDate(event.timestamp)}
                     </td>
 
                     <td>
                       <span
-                        className={`state-text ${
-                          event.newState === "OCCUPIED" ||
-                          event.newState === "OPEN"
-                            ? "state-active"
-                            : "state-inactive"
-                        }`}
+                        className={`event-badge ${getEventClass(event.event_type)}`}
                       >
-                        {event.newState}
+                        {event.event_type}
                       </span>
                     </td>
 
-                    <td>{event.source}</td>
+                    <td>{event.entity}</td>
+
+                    <td>
+                      <span className="state-text">
+                        {formatValue(event.value)}
+                      </span>
+                    </td>
+
+                    <td>
+                      {event.global_occupancy !== null
+                        ? `${event.global_occupancy}%`
+                        : "—"}
+                    </td>
+
+                    <td>
+                      <div>{event.source}</div>
+
+                      {typeof event.metadata?.device === "string" && (
+                        <small className="history-device">
+                          {event.metadata.device}
+                        </small>
+                      )}
+                    </td>
                   </tr>
                 ))
               ) : (
@@ -377,6 +466,7 @@ export default function History() {
           </table>
         </div>
 
+        {/* Pagination */}
         <div className="history-pagination">
           <span>
             Showing{" "}
@@ -384,7 +474,10 @@ export default function History() {
               ? 0
               : (currentPage - 1) * ITEMS_PER_PAGE + 1}
             {" - "}
-            {Math.min(currentPage * ITEMS_PER_PAGE, filteredEvents.length)}
+            {Math.min(
+              currentPage * ITEMS_PER_PAGE,
+              filteredEvents.length,
+            )}
             {" of "}
             {filteredEvents.length} records
           </span>
