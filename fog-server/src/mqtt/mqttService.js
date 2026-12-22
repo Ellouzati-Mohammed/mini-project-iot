@@ -1,33 +1,35 @@
-
-import { broadcastState } from "./websocketService.js";
 import { MqttUnavailableError } from "../errors.js";
 
 const COMMAND_TOPIC = "parking/barriere/commande";
 const SUBSCRIPTION = "parking/#";
 const SELF_PUBLISH_WINDOW_MS = 2000;
 
-export function createMqttService(client, { state, validator, auditService }) {
+export function createMqttService(client, { state, validator, recorder, onStateChange = () => {} }) {
   const pendingCommandEchoes = new Map();
   let closed = false;
 
-  function recordAudit(entry) {
-    auditService.log(entry).catch((error) => {
-      console.error("Could not persist MQTT audit event:", error);
-    });
+  let connected = false;
+  let errorReported = false;
+
+  function record(entry) {
+    recorder.audit({ source: "Fog", objectType: "broker", ...entry });
+  }
+
+  function setFogStatus(value) {
+    if (state.update("parking/status/fog", value)) onStateChange("parking/status/fog", value);
   }
 
   function subscribe() {
     client.subscribe(SUBSCRIPTION, { qos: 1 }, (error) => {
-      if (error) {
-        console.error("MQTT subscription failed:", error.message);
-        recordAudit({
-          eventType: "MQTT",
-          action: "subscribe",
-          result: "FAILED",
-          reason: error.message,
-          resource: SUBSCRIPTION,
-        });
-      }
+      if (!error) return;
+      console.error("MQTT subscription failed:", error.message);
+      record({
+        eventType: "ERREUR",
+        action: "mqtt_subscribe",
+        result: "ANOMALIE",
+        reason: error.message,
+        resource: SUBSCRIPTION,
+      });
     });
   }
 
@@ -100,12 +102,14 @@ export function createMqttService(client, { state, validator, auditService }) {
       const value = payload.toString("utf8");
       if (consumeOwnEcho(value)) return;
 
-      recordAudit({
+      record({
         eventType: "TENTATIVE",
         action: "mqtt_barrier_command_publication",
         result: "DENIED",
         reason: "command_topic_publication_not_requested_by_fog",
         resource: topic,
+        source: "Objet non autorisé",
+        objectType: "unknown",
         metadata: {
           payloadBytes: payload.length,
           payload: payload.length <= 32 ? value : null,
@@ -117,12 +121,10 @@ export function createMqttService(client, { state, validator, auditService }) {
     const result = validator.process(topic, payload);
 
     if (!result.valid) {
-      recordAudit({
-        eventType: "ANOMALIE",
-        action: result.reason === "unknown_topic"
-          ? "mqtt_unknown_topic"
-          : "mqtt_invalid_payload",
-        result: "DETECTED",
+      recorder.audit({
+        eventType: "ERREUR",
+        action: result.reason === "unknown_topic" ? "mqtt_unknown_topic" : "mqtt_invalid_payload",
+        result: "ANOMALIE",
         reason: result.reason,
         resource: topic,
         metadata: { payloadBytes: payload.length },
@@ -133,76 +135,46 @@ export function createMqttService(client, { state, validator, auditService }) {
     console.log(topic, ":", result.value);
   }
 
+  // Only transitions are recorded: retries every 5 s would flood the Cloud.
   function init() {
     client.on("connect", () => {
       console.log("Connecté au broker MQTT");
-
-      recordAudit({
-        eventType: "MQTT",
-        action: "connect",
-        result: "SUCCESS",
-      });
-
+      connected = true;
+      errorReported = false;
+      record({ eventType: "CONNEXION", action: "mqtt_connect", result: "OK" });
       subscribe();
 
-      client.publish(
-        "parking/status/fog",
-        "online",
-        { qos: 1, retain: true },
-        (error) => {
-          if (error) {
-            console.error("Could not publish Fog online status:", error.message);
-
-            recordAudit({
-              eventType: "MQTT",
-              action: "publish_status",
-              result: "FAILED",
-              reason: error.message,
-              resource: "parking/status/fog",
-            });
-            return;
-          }
-
-          state.update("parking/status/fog", "online");
-          broadcastState(state);
+      client.publish("parking/status/fog", "online", { qos: 1, retain: true }, (error) => {
+        if (error) {
+          console.error("Could not publish Fog online status:", error.message);
+          record({
+            eventType: "ERREUR",
+            action: "mqtt_publish_status",
+            result: "ANOMALIE",
+            reason: error.message,
+            resource: "parking/status/fog",
+          });
+          return;
         }
-      );
-    });
-
-    client.on("reconnect", () => {
-      recordAudit({
-        eventType: "MQTT",
-        action: "reconnect",
-        result: "STARTED",
-      });
-    });
-
-    client.on("offline", () => {
-      state.update("parking/status/fog", "offline");
-      broadcastState(state);
-
-      recordAudit({
-        eventType: "MQTT",
-        action: "offline",
-        result: "DISCONNECTED",
+        setFogStatus("online");
       });
     });
 
     client.on("close", () => {
-      recordAudit({
-        eventType: "MQTT",
-        action: "disconnect",
-        result: "DISCONNECTED",
-      });
+      if (!connected || closed) return;
+      connected = false;
+      setFogStatus("offline");
+      record({ eventType: "COUPURE", action: "mqtt_disconnect", result: "ANOMALIE" });
     });
 
     client.on("error", (error) => {
       console.error("Erreur MQTT :", error.message);
-
-      recordAudit({
-        eventType: "MQTT",
-        action: "connection",
-        result: "FAILED",
+      if (errorReported) return;
+      errorReported = true;
+      record({
+        eventType: "ERREUR",
+        action: "mqtt_connection",
+        result: "ANOMALIE",
         reason: error.message,
       });
     });

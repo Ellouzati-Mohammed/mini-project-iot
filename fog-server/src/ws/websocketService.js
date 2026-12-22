@@ -1,7 +1,4 @@
-
 import { WebSocketServer } from "ws";
-
-let webSocketServer;
 
 function snapshotMessage(state) {
   const spots = Object.entries(state.places).map(([name, value]) => ({
@@ -32,10 +29,10 @@ export function createWebSocketService(server, {
   state,
   authService,
   barrierService,
-  auditService,
+  recorder,
   authTimeoutMs = 5000,
 }) {
-  webSocketServer = new WebSocketServer({ server, maxPayload: 4096 });
+  const webSocketServer = new WebSocketServer({ server, maxPayload: 4096 });
 
   function broadcastAudit(entry) {
     for (const socket of webSocketServer.clients) {
@@ -45,14 +42,37 @@ export function createWebSocketService(server, {
     }
   }
 
-  auditService.setEventHandler(broadcastAudit);
+  recorder.onAudit(broadcastAudit);
+
+  function broadcastState() {
+    const message = snapshotMessage(state);
+    for (const socket of webSocketServer.clients) {
+      if (socket.readyState === 1 && socket.user) socket.send(message);
+    }
+  }
 
   webSocketServer.on("connection", (socket, request) => {
     const url = new URL(request.url, "http://localhost");
     const queryToken = url.searchParams.get("token");
     let authTimer;
 
-    socket.on("close", () => clearTimeout(authTimer));
+    const mobile = {
+      source: "Mobile",
+      objectType: "client_mobile",
+      ipAddress: request.socket.remoteAddress,
+    };
+
+    socket.on("close", () => {
+      clearTimeout(authTimer);
+      if (!socket.user) return;
+      recorder.audit({
+        ...mobile,
+        actor: socket.user,
+        eventType: "COUPURE",
+        action: "websocket_disconnect",
+        result: "OK",
+      });
+    });
 
     socket.on("error", (error) => {
       console.error("WebSocket connection error:", error.message);
@@ -62,12 +82,12 @@ export function createWebSocketService(server, {
       try {
         socket.user = authService.verifyToken(token);
       } catch {
-        await auditService.log({
-          eventType: "TENTATIVE",
+        recorder.audit({
+          ...mobile,
+          eventType: "ERREUR",
           action: "websocket_authentication",
           result: "DENIED",
           reason: "invalid_token",
-          ipAddress: request.socket.remoteAddress ?? null,
         });
 
         send(socket, {
@@ -85,12 +105,12 @@ export function createWebSocketService(server, {
       clearTimeout(authTimer);
       socket.send(snapshotMessage(state));
 
-      await auditService.log({
+      recorder.audit({
+        ...mobile,
         actor: socket.user,
-        eventType: "AUTH",
+        eventType: "CONNEXION",
         action: "websocket_connect",
-        result: "SUCCESS",
-        ipAddress: request.socket.remoteAddress ?? null,
+        result: "OK",
       });
 
       return true;
@@ -136,12 +156,12 @@ export function createWebSocketService(server, {
 
       if (!socket.user) {
         if (data?.type !== "auth" || typeof data.token !== "string") {
-          await auditService.log({
-            eventType: "TENTATIVE",
+          recorder.audit({
+            ...mobile,
+            eventType: "ERREUR",
             action: "websocket_authentication",
             result: "DENIED",
             reason: "auth_message_required",
-            ipAddress: request.socket.remoteAddress ?? null,
           });
 
           socket.close(1008, "Authentication must be the first message");
@@ -154,10 +174,10 @@ export function createWebSocketService(server, {
 
       if (data?.type !== "barrier_command") return;
 
-     const body = {
-  commande: data.commande ?? data.action ?? data.command,
-  motif: data.motif ?? "normal",
-};
+      const body = {
+        commande: data.commande ?? data.action ?? data.command,
+        motif: data.motif ?? "normal",
+      };
 
       const result = await barrierService.handleRequest(socket.user, body, {
         ipAddress: request.socket.remoteAddress ?? null,
@@ -174,19 +194,10 @@ export function createWebSocketService(server, {
   });
 
   return {
+    broadcastState,
     close() {
       for (const socket of webSocketServer.clients) socket.terminate();
       webSocketServer.close();
     },
   };
-}
-
-export function broadcastState(state) {
-  if (!webSocketServer) return;
-
-  const message = snapshotMessage(state);
-
-  for (const socket of webSocketServer.clients) {
-    if (socket.readyState === 1 && socket.user) socket.send(message);
-  }
 }

@@ -1,4 +1,4 @@
-import { PARKING_VALUES, PLACE_TOPICS } from "./parkingContract.js";
+import { PARKING_VALUES, PLACE_TOPICS } from "./contract.js";
 
 const MAX_PAYLOAD_BYTES = 32;
 
@@ -18,7 +18,7 @@ export function createParkingValidator({
   state,
   debounceMs = 300,
   onAnomaly = () => {},
-  onUpdate = () => {},
+  onChange = () => {},
 }) {
   if (!Number.isFinite(debounceMs) || debounceMs < 0) {
     throw new Error("DEBOUNCE_MS must be a non-negative number.");
@@ -39,13 +39,18 @@ export function createParkingValidator({
     }
   }
 
+  // Notify only when the value really changes (retained messages repeat).
+  function commit(topic, value) {
+    if (state.update(topic, value)) onChange(topic, value);
+  }
+
   function reportFlip(topic, currentValue, pendingValue, nextValue) {
     if (flipReported.has(topic)) return;
     flipReported.add(topic);
     onAnomaly({
-      eventType: "ANOMALIE",
+      eventType: "ERREUR",
       action: "sensor_debounce",
-      result: "DETECTED",
+      result: "ANOMALIE",
       resource: topic,
       reason: "rapid_state_flips",
       metadata: { current: currentValue, pending: pendingValue, next: nextValue },
@@ -59,8 +64,7 @@ export function createParkingValidator({
 
       const { value } = validated;
       if (!PLACE_TOPICS.has(topic)) {
-        state.update(topic, value);
-        onUpdate();
+        commit(topic, value);
         return { valid: true, value, committed: true };
       }
 
@@ -74,8 +78,7 @@ export function createParkingValidator({
 
       if (currentValue === "inconnue") {
         clearPending(topic);
-        state.update(topic, value);
-        onUpdate();
+        commit(topic, value);
         return { valid: true, value, committed: true };
       }
 
@@ -110,8 +113,7 @@ export function createParkingValidator({
           flipReported.delete(topic);
           clearTimeout(settleTimers.get(topic));
           settleTimers.delete(topic);
-          state.update(topic, item.value);
-          onUpdate();
+          commit(topic, item.value);
         }, debounceMs),
       };
       pending.set(topic, item);

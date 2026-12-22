@@ -1,73 +1,77 @@
-
+import http from "node:http";
 import express from "express";
 import cors from "cors";
 
-import { createUserRepository } from "./repositories/userRepository.js";
-import { createAuditRepository } from "./repositories/auditRepository.js";
+import { createUserStore } from "./auth/users.js";
+import { createAuthService } from "./auth/authService.js";
+import { createCloudClient } from "./cloud/cloudClient.js";
+import { createRecorder } from "./cloud/recorder.js";
+import { createParkingState } from "./parking/state.js";
+import { createParkingValidator } from "./parking/validator.js";
+import { createBarrierService } from "./parking/barrierService.js";
+import { createMqttService } from "./mqtt/mqttService.js";
+import { createWebSocketService } from "./ws/websocketService.js";
+import { createMiddleware, errorHandler } from "./http/middleware.js";
+import { createAuthRoutes } from "./http/authRoutes.js";
+import { createParkingRoutes } from "./http/parkingRoutes.js";
+import { createAuditRoutes } from "./http/auditRoutes.js";
 
-import { createAuthService } from "./services/authService.js";
-import { createAuditService } from "./services/auditService.js";
-import { createBarrierService } from "./services/barrierService.js";
+// Builds and connects every part of the Fog. Nothing listens until index.js says so.
+export function createFog({ config, mqttClient, env = process.env }) {
+  const cloud = createCloudClient(config.cloud);
+  const state = createParkingState({ capacity: config.capacity });
+  const recorder = createRecorder({ cloud, state });
+  const authService = createAuthService(createUserStore(config.users), config.jwt);
 
-import { createAuthRoutes } from "./routes/authRoutes.js";
-import { createAuditRoutes } from "./routes/auditRoutes.js";
-import { createParkingRoutes } from "./routes/parkingRoutes.js";
+  let webSocket;
+  function onStateChange(topic, value) {
+    recorder.stateChange(topic, value);
+    webSocket.broadcastState();
+  }
 
-export function createApp({
-  database,
-  userRepository: injectedUserRepository,
-  auditRepository: injectedAuditRepository,
-  state,
-  env = process.env,
-  publish,
-}) {
+  const validator = createParkingValidator({
+    state,
+    debounceMs: config.debounceMs,
+    onAnomaly: (details) => recorder.audit(details),
+    onChange: onStateChange,
+  });
+  const mqttService = createMqttService(mqttClient, { state, validator, recorder, onStateChange });
+  const barrierService = createBarrierService({
+    state,
+    recorder,
+    env,
+    publish: mqttService.publish,
+  });
+
   const app = express();
-
   app.use(cors());
   app.use(express.json({ limit: "10kb" }));
 
-  const userRepository = injectedUserRepository ?? createUserRepository(database);
-  const auditRepository = injectedAuditRepository ?? createAuditRepository(database);
+  const middleware = createMiddleware({ authService, recorder });
+  app.get("/health", (req, res) => res.json({ status: "ok", cloudPending: cloud.pending() }));
+  app.use("/api/auth", createAuthRoutes({ authService, recorder, ...middleware }));
+  app.use("/api/parking", createParkingRoutes({ state, barrierService, ...middleware }));
+  app.use("/api/audit", createAuditRoutes({ cloud, ...middleware }));
+  app.use(errorHandler);
 
-  const authService = createAuthService(userRepository, {
-    secret: env.JWT_SECRET,
-    expiresIn: env.JWT_EXPIRES_IN ?? "8h",
-  });
-
-  const auditService = createAuditService(auditRepository);
-  app.locals.auditService = auditService;
-
-  const barrierService = createBarrierService({
-    state,
-    auditService,
-    publish,
-    env,
-  });
-
-  app.get("/health", (req, res) => {
-    res.json({ status: "ok" });
-  });
-
-  app.use("/api/auth", createAuthRoutes({
-    authService,
-    auditService,
-  }));
-
-  app.use("/api/audit", createAuditRoutes({
-    auditService,
-    authService,
-  }));
-
-  app.use("/api/parking", createParkingRoutes({
-    state,
-    barrierService,
-    authService,
-  }));
+  const server = http.createServer(app);
+  webSocket = createWebSocketService(server, { state, authService, barrierService, recorder });
 
   return {
     app,
-    authService,
-    auditService,
-    barrierService,
+    server,
+    state,
+    cloud,
+    recorder,
+    start() {
+      mqttService.init();
+      void cloud.flush();
+    },
+    close() {
+      mqttService.close();
+      webSocket.close();
+      cloud.close();
+      server.close();
+    },
   };
 }

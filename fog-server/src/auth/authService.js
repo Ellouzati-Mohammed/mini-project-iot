@@ -2,9 +2,9 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
-export function createAuthService(userRepository, {
-  secret = process.env.JWT_SECRET,
-  expiresIn = process.env.JWT_EXPIRES_IN ?? "8h",
+export function createAuthService(userStore, {
+  secret,
+  expiresIn = "8h",
 } = {}) {
   if (!secret || secret.length < 32) {
     throw new Error("JWT_SECRET must be set to a random value of at least 32 characters.");
@@ -12,7 +12,7 @@ export function createAuthService(userRepository, {
 
   return {
     async login(username, password) {
-      const user = await userRepository.findByUsername(username);
+      const user = userStore.findByUsername(username);
 
       if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
         return null;
