@@ -57,13 +57,31 @@ export const getAuditLogs = async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
 
+    // Optional filters (used by the Fog for the mobile ADMIN view).
+    const filter = {};
+    const fields = {
+      event_type: 'event_type',
+      result: 'result',
+      actor_username: 'actor_username',
+      source: 'metadata.source',
+    };
+    for (const [param, field] of Object.entries(fields)) {
+      if (typeof req.query[param] === 'string') filter[field] = req.query[param];
+    }
+    for (const [param, operator] of [['from', '$gte'], ['to', '$lte']]) {
+      const date = new Date(req.query[param] ?? NaN);
+      if (!Number.isNaN(date.getTime())) {
+        filter.created_at = { ...filter.created_at, [operator]: date };
+      }
+    }
+
     const [logs, total] = await Promise.all([
-      AuditLog.find()
+      AuditLog.find(filter)
         .sort({ created_at: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
 
-      AuditLog.countDocuments(),
+      AuditLog.countDocuments(filter),
     ]);
 
     return res.status(200).json({
