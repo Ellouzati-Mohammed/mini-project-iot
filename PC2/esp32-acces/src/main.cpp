@@ -210,6 +210,21 @@ void loop() {
     Serial.println("FERMETURE MANUELLE ADMIN");
 
     ouvertureManuelle = false;
+    ouvertureExceptionnelle = false;
+    bouger(false);
+
+  }
+
+  // Sortie / urgence : la barriere se referme apres 30 secondes.
+  if (
+    ouvertureExceptionnelle &&
+    millis() - debutOuvertureExceptionnelle >= EXCEPTION_OPEN_TIMEOUT_MS
+  ) {
+
+    Serial.println("FIN OUVERTURE EXCEPTIONNELLE");
+
+    ouvertureExceptionnelle = false;
+    ouvertureManuelle = false;
     bouger(false);
 
   }
@@ -219,6 +234,7 @@ void loop() {
   if (
     ouverte &&
     !ouvertureManuelle &&
+    !ouvertureExceptionnelle &&
     occupee[0] &&
     occupee[1]
   ) {
