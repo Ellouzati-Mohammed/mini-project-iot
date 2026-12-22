@@ -1,7 +1,11 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 
-type Props = { visible: boolean; onCancel: () => void; onConfirm: () => void };
+type Props = {
+  visible: boolean;
+  onCancel: () => void;
+  onConfirm: (motif: 'sortie' | 'urgence') => void;
+};
 
 export function ConfirmOpenModal({ visible, onCancel, onConfirm }: Props) {
   const t = useTheme();
@@ -11,16 +15,20 @@ export function ConfirmOpenModal({ visible, onCancel, onConfirm }: Props) {
         <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
           <Text style={[styles.title, { color: t.text }]}>Le parking est complet</Text>
           <Text style={[styles.body, { color: t.textMuted }]}>
-            Aucune place n’est libre. Ouvrir la barrière quand même ?
+            Aucune place n’est libre. Pourquoi ouvrir la barrière ?
           </Text>
           <View style={styles.row}>
             <Pressable accessibilityRole="button" onPress={onCancel}
               style={[styles.btn, { backgroundColor: t.neutralBg }]}>
               <Text style={[styles.btnText, { color: t.text }]}>Annuler</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" onPress={onConfirm}
+            <Pressable accessibilityRole="button" onPress={() => onConfirm('sortie')}
               style={[styles.btn, { backgroundColor: t.warn }]}>
-              <Text style={[styles.btnText, { color: '#1A1200' }]}>Ouvrir</Text>
+              <Text style={[styles.btnText, { color: '#1A1200' }]}>Sortie</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => onConfirm('urgence')}
+              style={[styles.btn, { backgroundColor: t.warn }]}>
+              <Text style={[styles.btnText, { color: '#1A1200' }]}>Urgence</Text>
             </Pressable>
           </View>
         </View>

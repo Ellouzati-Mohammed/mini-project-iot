@@ -349,7 +349,7 @@ export function useParkingSocket() {
   }, []);
 
   // Ouvrir la barrière
-  const openBarrier = useCallback(() => {
+  const openBarrier = useCallback((motif: 'normal' | 'sortie' | 'urgence' = 'normal') => {
     const ws = socketRef.current;
 
     console.log('[COMMAND] OPEN BARRIER');
@@ -363,7 +363,7 @@ export function useParkingSocket() {
     const payload = {
       type: 'barrier_command',
       commande: 'ouvrir',
-      motif: 'normal',
+      motif,
     };
 
     console.log('[COMMAND] Sending:', JSON.stringify(payload));

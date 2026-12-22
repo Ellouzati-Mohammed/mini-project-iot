@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { ConfirmOpenModal } from '../components/ConfirmOpenModal';
 import { OpenBarrierButton } from '../components/OpenBarrierButton';
 import { useParkingSocket } from '../hooks/useParkingSocket';
+import { apiRequest } from '../services/api';
 
 type AuditEvent = {
   id: string;
@@ -52,8 +53,44 @@ export default function Admin() {
     reconnect,
   } = useParkingSocket();
 
-  // Événements d'audit (à connecter au backend).
-  const [events] = useState<AuditEvent[]>([]);
+  // Événements d'audit, lus via le Fog et rafraîchis toutes les 5 s.
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [auditError, setAuditError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      try {
+        const data = await apiRequest('/api/audit?limit=100');
+        if (!active) return;
+
+        setEvents(
+          data.items.map((log: any) => ({
+            id: String(log.id),
+            type: log.event_type,
+            source: log.metadata?.source ?? 'Fog',
+            status: log.result,
+            message: log.reason ? `${log.action} : ${log.reason}` : log.action,
+            timestamp: log.created_at,
+          })),
+        );
+        setAuditError('');
+      } catch (error) {
+        if (active) {
+          setAuditError(error instanceof Error ? error.message : 'Journal indisponible.');
+        }
+      }
+    }
+
+    load();
+    const timer = setInterval(load, 5000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   const [selectedType, setSelectedType] = useState('TOUS');
   const [selectedSource, setSelectedSource] = useState('TOUS');
@@ -316,6 +353,10 @@ export default function Admin() {
           </TouchableOpacity>
         </View>
 
+        {auditError !== '' && (
+          <Text style={styles.label}>{auditError}</Text>
+        )}
+
         {filteredEvents.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyIcon}>📋</Text>
@@ -371,9 +412,9 @@ export default function Admin() {
       <ConfirmOpenModal
         visible={confirmOpen}
         onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => {
+        onConfirm={motif => {
           setConfirmOpen(false);
-          openBarrier();
+          openBarrier(motif);
         }}
       />
     </SafeAreaView>
