@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react';
-import { Stack, router, useSegments } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 
 import { getToken, getUser } from '../services/tokenStorage';
@@ -11,7 +11,6 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const [loading, setLoading] = useState(true);
-  const segments = useSegments();
 
   useEffect(() => {
     async function checkSession() {

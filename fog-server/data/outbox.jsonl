@@ -1,0 +1,1 @@
+{"path":"/audit","body":{"fog_event_id":1798283721817000,"event_type":"ERREUR","action":"mqtt_connection","result":"ANOMALIE","reason":"connect EHOSTUNREACH 10.82.160.111:1883","metadata":{"source":"Fog","object_type":"broker"},"created_at":"2026-12-26T11:15:21.817Z"}}

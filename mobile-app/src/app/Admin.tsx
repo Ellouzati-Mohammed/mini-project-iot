@@ -9,6 +9,7 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { router } from 'expo-router';
+import { logout } from '../services/authService';
 
 import { ConfirmOpenModal } from '../components/ConfirmOpenModal';
 import { OpenBarrierButton } from '../components/OpenBarrierButton';
@@ -105,7 +106,8 @@ export default function Admin() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await logout();
     router.replace('/Login');
   };
 
@@ -366,7 +368,7 @@ export default function Admin() {
             </Text>
 
             <Text style={styles.emptyDescription}>
-              Les événements d'audit apparaîtront ici lorsqu'ils
+              Les événements d’audit apparaîtront ici lorsqu’ils
               seront transmis par le serveur Fog.
             </Text>
           </View>

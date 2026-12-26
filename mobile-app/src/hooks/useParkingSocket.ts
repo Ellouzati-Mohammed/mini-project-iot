@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { FOG_WS_URL, MAX_EVENTS } from '../config';
+import { COMMAND_TIMEOUT_MS, FOG_WS_URL, MAX_EVENTS } from '../config';
 import { getToken } from '../services/tokenStorage';
 import type {
   ActivityEvent,
@@ -61,19 +61,28 @@ function reducer(state: State, action: Action): State {
 
   switch (message.type) {
     case 'snapshot': {
-      const nextBarrier = message.barrier ?? state.barrier;
+      // Le Fog n'envoie que des snapshots : on les compare à l'état précédent
+      // pour alimenter l'activité récente (sauf au tout premier).
+      let next: State = state;
+
+      if (state.lastUpdate !== null) {
+        for (const spot of message.spots) {
+          next = reducer(next, { type: 'message', message: { type: 'spot', spot }, at });
+        }
+        if (message.barrier && message.barrier !== 'Inconnue') {
+          next = reducer(next, { type: 'message', message: { type: 'barrier', barrier: message.barrier }, at });
+        }
+        if (message.global) {
+          next = reducer(next, { type: 'message', message: { type: 'global', global: message.global }, at });
+        }
+      }
 
       return {
-        ...state,
+        ...next,
         spots: message.spots,
-        barrier: nextBarrier,
+        barrier: message.barrier ?? state.barrier,
         serverGlobal: message.global ?? state.serverGlobal,
         lastUpdate: at,
-        command:
-          (nextBarrier === 'Ouverte' || nextBarrier === 'Fermée') &&
-          state.command === 'pending'
-            ? 'idle'
-            : state.command,
       };
     }
 
@@ -126,13 +135,6 @@ function reducer(state: State, action: Action): State {
         );
       }
 
-      if (
-        (message.barrier === 'Ouverte' || message.barrier === 'Fermée') &&
-        state.command === 'pending'
-      ) {
-        next.command = 'idle';
-      }
-
       return next;
     }
 
@@ -171,6 +173,9 @@ export function useParkingSocket() {
 
   const socketRef = useRef<WebSocket | null>(null);
   const commandRef = useRef<CommandState>('idle');
+  // État attendu de la barrière et dernier état reçu.
+  const targetRef = useRef<BarrierState | null>(null);
+  const barrierRef = useRef<BarrierState>('Inconnue');
   const commandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectRef = useRef<() => void>(() => {});
 
@@ -187,18 +192,17 @@ export function useParkingSocket() {
     }
   }, []);
 
-  // Timeout statique : 5 secondes
+  // Échec si la barrière ne confirme pas à temps
   const startCommandTimeout = useCallback(() => {
     clearCommandTimeout();
 
     commandTimerRef.current = setTimeout(() => {
-      console.error(
-        '[FOG WS] TIMEOUT: aucune confirmation après 5 secondes.',
-      );
+      console.warn('[FOG WS] TIMEOUT: la barrière n\'a pas confirmé.');
+      targetRef.current = null;
 
       commandTimerRef.current = null;
       dispatch({ type: 'command', command: 'failed' });
-    }, 5000);
+    }, COMMAND_TIMEOUT_MS);
   }, [clearCommandTimeout]);
 
   // Connexion WebSocket
@@ -266,12 +270,15 @@ export function useParkingSocket() {
           if (data.type === 'command_result') {
             console.log('[FOG WS] COMMAND RESULT:', data);
 
-            clearCommandTimeout();
-
-            if (data.status === 'OK') {
-              dispatch({ type: 'command', command: 'idle' });
-            } else {
+            // OK = commande transmise au broker ; on attend encore la barrière.
+            if (data.status !== 'OK') {
+              clearCommandTimeout();
+              targetRef.current = null;
               dispatch({ type: 'command', command: 'failed' });
+            } else if (barrierRef.current === targetRef.current) {
+              clearCommandTimeout();
+              targetRef.current = null;
+              dispatch({ type: 'command', command: 'idle' });
             }
           }
         } catch (error) {
@@ -279,6 +286,19 @@ export function useParkingSocket() {
         }
 
         const message = parseFogMessage(raw);
+
+        const received =
+          message?.type === 'snapshot' || message?.type === 'barrier' ? message.barrier : null;
+
+        if (received) {
+          barrierRef.current = received;
+
+          if (received === targetRef.current) {
+            clearCommandTimeout();
+            targetRef.current = null;
+            dispatch({ type: 'command', command: 'idle' });
+          }
+        }
 
         if (message) {
           dispatch({
@@ -370,6 +390,7 @@ export function useParkingSocket() {
 
     try {
       ws.send(JSON.stringify(payload));
+      targetRef.current = 'Ouverte';
 
       dispatch({ type: 'command', command: 'pending' });
       startCommandTimeout();
@@ -404,6 +425,7 @@ export function useParkingSocket() {
 
     try {
       ws.send(JSON.stringify(payload));
+      targetRef.current = 'Fermée';
 
       dispatch({ type: 'command', command: 'pending' });
       startCommandTimeout();

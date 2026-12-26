@@ -117,7 +117,7 @@ export function OpenBarrierButton({
 
       {command === 'failed' ? (
         <Text style={[styles.error, { color: t.bad }]}>
-          Impossible d'envoyer la commande à la barrière. Réessayez.
+          La barrière n’a pas confirmé la commande. Réessayez.
         </Text>
       ) : null}
     </View>

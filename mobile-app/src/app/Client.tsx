@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
+import { logout } from '../services/authService';
 
 import { ActivityFeed } from '../components/ActivityFeed';
 import { Header } from '../components/Header';
@@ -43,7 +44,8 @@ export default function Client() {
   const [query, setQuery] = useState('');
 
   // Déconnexion du compte mobile.
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await logout();
     router.replace('/Login');
   };
 

@@ -19,24 +19,34 @@ export async function login(
 ): Promise<AuthResponse> {
   
 
-  console.log('FOG API URL =', API_URL);
 
   if (!API_URL) {
-    throw new Error('URL du sderveur Fogdfgf non configurée.');
+    throw new Error('URL du serveur Fog non configurée.');
   }
 
-  const response = await fetch(`${API_URL}/api/auth/login`, {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/auth/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ username, password }),
   });
+  } catch {
+    throw new Error('Serveur Fog injoignable. Vérifiez le réseau.');
+  }
 
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data?.error?.message || 'Identifiants incorrects.');
+    throw new Error(
+      response.status === 429
+        ? 'Trop de tentatives. Réessayez plus tard.'
+        : response.status === 401
+          ? 'Nom d’utilisateur ou mot de passe incorrect.'
+          : 'Erreur du serveur Fog.'
+    );
   }
 
   if (!data.token || !data.user) {

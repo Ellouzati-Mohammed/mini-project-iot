@@ -21,7 +21,6 @@ export function Header({ status, lastUpdate }: HeaderProps) {
   return (
     <View style={styles.container}>
       <View style={styles.titles}>
-        <Text style={[styles.title, { color: t.text }]}>Smart Parking</Text>
         <Text style={[styles.subtitle, { color: t.textMuted }]}>
           {lastUpdate ? `Campus FSTE · mis à jour à ${formatTime(lastUpdate)}` : 'Campus FSTE · temps réel'}
         </Text>
@@ -34,6 +33,5 @@ export function Header({ status, lastUpdate }: HeaderProps) {
 const styles = StyleSheet.create({
   container: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
   titles: { flex: 1, paddingRight: 12 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
   subtitle: { fontSize: 13, marginTop: 2 },
 });

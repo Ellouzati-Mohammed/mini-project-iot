@@ -8,12 +8,14 @@ export async function apiRequest(
   options: RequestInit = {}
 ) {
   if (!API_URL) {
-    throw new Error('URL2 du serveur Fog non configurée.');
+    throw new Error('URL du serveur Fog non configurée.');
   }
 
   const token = await getToken();
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${endpoint}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -21,6 +23,9 @@ export async function apiRequest(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
+  } catch {
+    throw new Error('Serveur Fog injoignable. Vérifiez le réseau.');
+  }
 
   const data = await response.json();
 
